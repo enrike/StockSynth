@@ -6,14 +6,14 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
 
 - Port of StockSynth (ixi software, Macromedia Director 8.5, 2004) to JUCE following
   https://github.com/enrike/ixi-juce-guide, organised as SpinDrum (enrike/SpinDrum).
-- `main` (local): initial commit with a short README (decision 16), not pushed yet.
+- `main`: initial commit with a short README (decision 16).
 - Branch `original-analysis` (local, on `main`): `docs/ORIGINAL.md` (analysis of `stock6.dir`, read with a small RIFX
   reader: Lingo source, score, bitmaps, texts, sound headers), working rules (`CLAUDE.md`).
 - The original file (`stock6.dir`) is not in the repo.
 - The owner answered the questions (`docs/DECISIONS.md`) and approved `docs/DESIGN.md`.
 - Branch `first-version` (local, on `original-analysis`): v0.1.0, the whole app as DESIGN.md says:
   engine (`dsp/StockEngine`), model, field, panel cards, top bar with Play / Stop, sessions, sampling, Rec WAV,
-  help, plugin state, README, `docs/screenshot.png`. Nothing pushed yet (waiting for "sube").
+  help, plugin state, README, `docs/screenshot.png`. Pushed (`main`, `original-analysis`, `first-version`).
 - Tests pass here: engine at 44.1 / 48 / 96 kHz, plugin tests (processor + model + editor, snapshots), host test
   (the built VST3 and LV2 loaded like a DAW): `scripts/run-gui-tests.sh ctest --test-dir build`. Also built and run
   with AddressSanitizer + UBSan (`build-asan`, Debug): all pass; UBSan's only reports are in JUCE's LV2 *host*
@@ -34,5 +34,4 @@ A fresh session needs `apt install` of the JUCE Linux packages (README) plus `li
 ## Pending
 
 - The owner tries v0.1.0 (Linux Standalone build on push of `first-version`, after "sube").
-- To confirm: a loaded sample with nothing selected goes to the boxes without a sample (DECISIONS "First version").
 - Bring the notes of DECISIONS "Notes for the guide" to ixi-juce-guide.

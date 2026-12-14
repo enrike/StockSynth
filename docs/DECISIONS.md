@@ -53,7 +53,7 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 
 - **A loaded sample with no box selected** goes to every box that has no sample (the original started with every
   box playing the first sound); with boxes selected, to the selected boxes (decision 8 / ORIGINAL.md §6.6). The
-  toast says which. To confirm with the owner.
+  toast says which. Confirmed by the owner.
 - **Box colours**: the original's `colorTable` (1 × 480 px) sampled every 24 px and interpolated, stretched over
   the whole height of the field (fixes §6.3).
 - **Opacity** of a sounding box: 17 % + 1.5 × its gain (so a box well inside the circle is opaque, as the
