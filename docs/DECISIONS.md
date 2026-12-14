@@ -34,6 +34,11 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - **(16) Repository**: `main` starts with an initial commit holding a short README (as the other apps); the work
   branches go on top of it.
 
+## App structure (2026-12-14)
+
+- **Field**: the whole usable space of the window (no fixed 4:3 stage); positions normalised, distances in units of
+  the field's height (600 = the original's stage height), so the circle stays round (`docs/DESIGN.md` §2).
+
 ## Reading the original
 
 - The `.dir` was read with a small RIFX chunk reader written in the session (Python, not in the repo): cast table,

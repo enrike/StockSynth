@@ -18,12 +18,18 @@ How the original's boxes, microphone and sound process (`docs/ORIGINAL.md`) fit 
 
 ## 2. Geometry
 
-- The field keeps the original's **4:3 world of 800 × 600 units** (box positions, microphone, radius and
-  distances are in these units), drawn uniformly scaled to fit the field area, centred; the space around it is
-  drawn in the panel colour. So the circle stays round, distances do not change when the window is resized,
-  and the original numbers keep their meaning (radius 60–254, default 128; boxes 16 units).
+- **The field is the whole usable space of the window** (everything but the top bar and the panel; owner,
+  2026-12-14): no fixed 4:3 stage, no bands around it.
+- Positions (boxes, microphone) are **normalised 0–1** in x and y, so the boxes spread with the window, as in
+  SpinDrum.
+- **Distances and the radius are in "height units"**: the field's height is always 600 units (the original's stage
+  height) and its width is `600 × aspect`, where `aspect` = field width / height. So the circle is always round on
+  screen, and the original numbers keep their meaning in height: radius 60–254, default 128; boxes 16 units; Auto
+  move 100 units/s. The editor writes the field's aspect to the model when it is resized (saved with the state, so
+  the sound is the same with the editor closed; default 4:3 until an editor has opened). Making the window wider
+  moves the boxes apart horizontally, so their distance to the microphone (and their volume) changes with it.
 - **Pitch from y** (top = `pitchMax`, bottom = `pitchMin`, through the Grid), **pan from x** (−1…+1), as the
-  original (fixed formulas, `ORIGINAL.md` §3.3).
+  original (fixed formulas, `ORIGINAL.md` §3.3), on the normalised position.
 
 ## 3. Engine (`dsp/StockEngine`, no JUCE GUI, audio thread)
 
