@@ -19,7 +19,8 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
   pitch Grid (Off / Cents / Scale / Harmonic + Scale menu, as SpinDrum, Slicer and Lauki) instead of "Microtones".
 - **(8) Per-box settings**: as the original: a box only has its sound (and mute); no per-box volume or region.
 - **(9) Look**: 16 px squares filled with the colour of their height (the original's pastel hue ramp, now over the
-  whole field) while they sound, faint when silent, red border when selected; the microphone as a cross with its
+  whole field) while they sound, faint when silent, selected boxes framed
+  apart (blue `#2563eb` + white line, 3 px outside; ixi guide §3, replaces the original's red border); the microphone as a cross with its
   circle; background colour as a setting.
 - **(10) Snapshots**: no "sets"; sessions as in the guide (as SpinDrum).
 - **(11) On / off**: as Slicer: a **Play / Stop** button in the top bar and **Space**; it starts stopped.

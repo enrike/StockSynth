@@ -21,6 +21,11 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   (`juce_LV2PluginFormat.cpp:549`, an uninitialised `bool` while the test host builds the LV2 editor), not in
   StockSynth.
 
+- v0.1.0 released (tag on `main`, Release with the three packages).
+- Branch `next-version` (local, on `main`): the selection mark of the ixi guide (§3, branch `selection-mark` there,
+  from the Circles session, owner asked for it): selected boxes keep their grey border and get a separate frame
+  (blue `#2563eb` 1 px, 3 px outside, white 1 px line inside), drawn and hit on top of the rest.
+
 ## How to build and test here
 
 ```bash

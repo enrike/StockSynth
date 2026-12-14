@@ -83,8 +83,9 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
   box (sounding-boxes badge, L/R meters, Vol); Rec WAV; Help; Hide Panel.
 - **Field** (`ui/FieldComponent`): background colour (setting); optional pitch guide lines (G); the 16 boxes as
   16-unit squares, `#666666` border, filled with the colour of their height (the original's pastel hue ramp,
-  stretched over the whole height, §6.3) while they sound, white and faint (17 %) when silent or muted, red border
-  when selected; the microphone as a 15-unit cross with its circle (30 % line), black or light grey depending on
+  stretched over the whole height, §6.3) while they sound, white and faint (17 %) when silent or muted, and
+  when selected framed apart (blue `#2563eb` 1 px, 3 px outside, white 1 px line inside; ixi guide §3), drawn
+  on top; the microphone as a 15-unit cross with its circle (30 % line), black or light grey depending on
   the background; hover tooltip (sound, pitch, volume in dB, pan; F switches it off). While carried, the
   microphone follows the mouse and the pointer is a cross. Redraw 15 fps, 60 while dragging or carrying.
 - **Right panel cards**:
