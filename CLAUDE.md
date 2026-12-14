@@ -42,3 +42,9 @@
   only after the owner confirms.
 - Keep shared parts identical in all apps (Session section, ConfirmButton "Sure?", toasts, tooltips) unless the
   owner decides otherwise; write deliberate differences here.
+
+## Deliberate differences from the other ixi apps
+
+- Play / Stop button in the top bar and Space as in Slicer (StockSynth starts stopped); Esc also stops (Play off).
+- `new session` keeps the sample library (as SpinDrum and Lauki): the boxes go back to the grid with no sample.
+- Keys 1 / 2 / 3 choose the Mode (Stutter / Gap loop / Loop) for every box; A = Auto move (decision 12).

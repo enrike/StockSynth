@@ -1,0 +1,479 @@
+// StockSynth — engine tests (no JUCE). Usage: stocksynth_engine_tests <sampleRate>
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "dsp/StockEngine.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+using namespace stocksynth;
+
+namespace
+{
+int failures = 0, checks = 0;
+double SR = 44100.0;
+
+void check (bool ok, const std::string& what)
+{
+    ++checks;
+    if (! ok) { ++failures; std::printf ("FAIL: %s\n", what.c_str()); }
+}
+
+bool near (double a, double b, double tol) { return std::abs (a - b) <= tol; }
+
+std::unique_ptr<SampleData> makeSample (int len, double sr, std::function<float (int)> f, bool stereo = false)
+{
+    auto d = std::make_unique<SampleData>();
+    d->len = len; d->sr = sr; d->stereo = stereo;
+    d->c0.resize ((size_t) len);
+    for (int i = 0; i < len; ++i) d->c0[(size_t) i] = f (i);
+    if (stereo) d->c1 = d->c0;
+    return d;
+}
+
+constexpr double PI = 3.14159265358979323846;
+const float CENTRE = (float) std::cos (PI / 4);   // equal-power centre pan
+
+/** Engine + samples + helpers. Every box starts far away (outside every circle) and with no sample. */
+struct Rig
+{
+    std::unique_ptr<StockEngine> e = std::make_unique<StockEngine>();
+    std::unique_ptr<SampleData> dc, ramp;
+    Params p;
+    std::vector<float> L, R;
+
+    explicit Rig (int sampleLen = (int) (SR * 0.5))
+    {
+        e->prepare (SR);
+        dc = makeSample (sampleLen, SR, [] (int) { return 0.5f; });
+        ramp = makeSample (sampleLen, SR, [sampleLen] (int i) { return 0.1f + 0.8f * (float) i / (float) sampleLen; });
+        e->samples[0].store (dc.get());
+        e->samples[1].store (ramp.get());
+        for (int b = 0; b < NUM_BOXES; ++b) { park (b); e->boxes.sample[(size_t) b] = -1; }
+        mic (0.5f, 0.5f);
+        p.pitchOn = false;    // plain sample unless a test asks for pitch
+        p.panOn = false;
+        p.play = true;
+    }
+
+    void park (int b) { e->boxes.x[(size_t) b] = 0.0f; e->boxes.y[(size_t) b] = 0.0f; }
+    void box (int b, float x, float y, int sample = 0)
+    {
+        e->boxes.x[(size_t) b] = x; e->boxes.y[(size_t) b] = y; e->boxes.sample[(size_t) b] = sample;
+    }
+    void mic (float x, float y)
+    {
+        e->mic.x = x; e->mic.y = y; e->mic.version.fetch_add (1);
+    }
+    /** x of a point `units` to the right of the field centre (aspect 4:3) */
+    static float right (float units) { return 0.5f + units / (FIELD_H * 4.0f / 3.0f); }
+
+    void run (int frames, int block = 256)
+    {
+        std::vector<float> l ((size_t) block), r ((size_t) block);
+        for (int done = 0; done < frames;)
+        {
+            const int n = std::min (block, frames - done);
+            e->process (l.data(), r.data(), n, p);
+            L.insert (L.end(), l.begin(), l.begin() + n);
+            R.insert (R.end(), r.begin(), r.begin() + n);
+            done += n;
+        }
+    }
+    int frames (double s) const { return (int) std::lround (s * SR); }
+    float peak (size_t from, size_t to) const
+    {
+        float m = 0;
+        for (size_t i = from; i < std::min (to, L.size()); ++i) m = std::max ({ m, std::abs (L[i]), std::abs (R[i]) });
+        return m;
+    }
+    float maxStep() const
+    {
+        float m = 0;
+        for (size_t i = 1; i < L.size(); ++i) m = std::max ({ m, std::abs (L[i] - L[i - 1]), std::abs (R[i] - R[i - 1]) });
+        return m;
+    }
+    bool finite() const
+    {
+        for (size_t i = 0; i < L.size(); ++i) if (! std::isfinite (L[i]) || ! std::isfinite (R[i])) return false;
+        return true;
+    }
+};
+
+// ---------------------------------------------------------------------------
+void testGeometry()
+{
+    check (near (StockEngine::gainFor (0, 128), 1.0, 1e-6), "gain 1 at the centre");
+    check (near (StockEngine::gainFor (64, 128), 0.5, 1e-6), "gain 0.5 at half the radius");
+    check (StockEngine::gainFor (128, 128) == 0.0f && StockEngine::gainFor (500, 128) == 0.0f, "gain 0 at and past the edge");
+    check (near (StockEngine::gainFor (30, 10), 0.5, 1e-6), "radius clamped to the minimum (60)");
+    check (near (StockEngine::distance (0, 0, 0, 1, 2.0f), 600, 1e-3), "distance: height is 600 units");
+    check (near (StockEngine::distance (0, 0, 1, 0, 2.0f), 1200, 1e-3), "distance: width is 600 x aspect");
+    check (near (StockEngine::distance (0.5f, 0.5f, 0.5f + 0.3f / 4.0f * 3.0f / 1.0f, 0.5f, 4.0f / 3.0f), 180, 0.1),
+           "distance: round circle at 4:3");
+
+    Params p; p.pitchOn = true; p.pitchMin = -24; p.pitchMax = 24;
+    check (near (StockEngine::pitchFor (0.5f, p), 0, 1e-9), "pitch 0 in the middle");
+    check (near (StockEngine::pitchFor (1.0f, p), 24, 1e-9) && near (StockEngine::pitchFor (0.0f, p), -24, 1e-9),
+           "pitch range: bottom = min, top = max");
+    p.pitchOn = false;
+    check (StockEngine::pitchFor (0.9f, p) == 0.0, "pitch off: the sample as it is");
+    p.pitchOn = true; p.pitchGrid = PitchGrid::Scale; p.scale = 0;
+    const double q = StockEngine::pitchFor (0.51f, p);
+    check (near (q, std::round (q), 1e-9), "Scale grid quantises the sounding pitch");
+}
+
+void testStoppedSilent()
+{
+    Rig r;
+    r.p.play = false;
+    r.box (0, 0.5f, 0.5f);
+    r.run (r.frames (0.2));
+    check (r.peak (0, r.L.size()) == 0.0f, "stopped: silent");
+    check (r.e->status.sounding.load() == 0, "stopped: nothing sounding");
+}
+
+void testCentreLevel()
+{
+    Rig r;
+    r.box (0, 0.5f, 0.5f);
+    r.run (r.frames (0.2));
+    const size_t i = (size_t) r.frames (0.15);
+    check (near (r.L[i], 0.5 * CENTRE, 0.005) && near (r.R[i], 0.5 * CENTRE, 0.005),
+           "box at the microphone: full level, centred (" + std::to_string (r.L[i]) + ")");
+    check (r.e->status.sounding.load() == 1, "one box sounding");
+    check (near (r.e->status.level[0].load(), 1.0, 0.01), "status level 1");
+    check (r.e->status.starts[0].load() == 1, "box started once");
+    check (r.maxStep() < 0.02f, "start without click");
+}
+
+void testDistanceLevel()
+{
+    Rig r;
+    r.box (0, Rig::right (64), 0.5f);     // half the default radius (128)
+    r.box (1, Rig::right (200), 0.5f);    // outside
+    r.box (2, 0.5f, 0.5f + 64.0f / FIELD_H);   // half the radius, above
+    r.e->boxes.sample[2] = 0;
+    r.run (r.frames (0.2));
+    const size_t i = (size_t) r.frames (0.15);
+    check (near (r.L[i], 2 * 0.5 * 0.5 * CENTRE, 0.006), "two boxes at half the radius: half level each ("
+           + std::to_string (r.L[i]) + ")");
+    check (r.e->status.starts[1].load() == 0, "box outside the circle never starts");
+    check (r.e->status.sounding.load() == 2, "two boxes sounding");
+
+    // a wider circle reaches the far box
+    r.p.range = 254;
+    r.run (r.frames (0.1));
+    check (r.e->status.starts[1].load() == 1, "wider circle: the far box starts");
+}
+
+void testBlockSizeIndependence()
+{
+    std::vector<std::vector<float>> outs;
+    for (int block : { 1, 64, 333, 1024 })
+    {
+        Rig r;
+        r.p.mode = Mode::Stutter;
+        r.p.autoMove = true;
+        r.box (0, 0.5f, 0.5f, 1);
+        r.box (1, Rig::right (40), 0.6f, 0);
+        r.run (r.frames (0.5), block);
+        outs.push_back (r.L);
+    }
+    bool same = true;
+    for (size_t k = 1; k < outs.size(); ++k)
+        for (size_t i = 0; i < outs[0].size(); ++i)
+            if (std::abs (outs[k][i] - outs[0][i]) > 1e-6f) { same = false; break; }
+    check (same, "output independent of the block size");
+}
+
+void testLoopSeamless()
+{
+    Rig r ((int) (SR * 0.05));
+    // a sine that does not fit the length: the crossfade has to hide the jump
+    auto sine = makeSample ((int) (SR * 0.05), SR, [] (int i) { return 0.5f * (float) std::sin (i * 0.0371); });
+    r.e->samples[2].store (sine.get());
+    r.p.mode = Mode::Loop;
+    r.box (0, 0.5f, 0.5f, 2);
+    r.run (r.frames (0.5));
+    const size_t from = (size_t) r.frames (0.1);
+    check (r.peak (from, r.L.size()) > 0.3f, "loop keeps sounding");
+    // no silence longer than 1 ms after the start
+    int run = 0, longest = 0;
+    for (size_t i = from; i < r.L.size(); ++i) { run = std::abs (r.L[i]) < 1e-3f ? run + 1 : 0; longest = std::max (longest, run); }
+    check (longest < r.frames (0.001), "loop: no gap");
+    float m = 0;
+    for (size_t i = from + 1; i < r.L.size(); ++i) m = std::max (m, std::abs (r.L[i] - r.L[i - 1]));
+    check (m < 0.05f, "loop: no click at the loop point (" + std::to_string (m) + ")");
+    check (r.e->status.starts[0].load() == 1, "loop: started once");
+}
+
+void testGapLoop()
+{
+    Rig r ((int) (SR * 0.1));
+    r.p.mode = Mode::GapLoop;
+    r.box (0, 0.5f, 0.5f, 0);
+    r.run (r.frames (0.5));
+    // silences between passes: about GAP_S each
+    std::vector<int> gaps;
+    int run = 0;
+    for (size_t i = (size_t) r.frames (0.05); i < r.L.size(); ++i)
+    {
+        if (std::abs (r.L[i]) < 1e-4f) ++run;
+        else { if (run > 0) gaps.push_back (run); run = 0; }
+    }
+    check (gaps.size() >= 3, "gap loop: several passes (" + std::to_string (gaps.size()) + ")");
+    bool ok = ! gaps.empty();
+    for (int g : gaps) ok = ok && near (g, GAP_S * SR, SR * 0.003);
+    check (ok, "gap loop: ~33 ms of silence between passes");
+    check (r.maxStep() < 0.05f, "gap loop: no clicks");
+}
+
+void testStutter()
+{
+    Rig r ((int) SR);    // a 1 s ramp: each restart goes back to its start value (0.1)
+    r.p.mode = Mode::Stutter;
+    r.box (0, 0.5f, 0.5f, 1);
+    r.run (r.frames (1.0));
+    // count the restarts: the output falls back from the ramp
+    int restarts = 0;
+    for (size_t i = 1; i < r.L.size(); ++i)
+        if (r.L[i] < 0.115f * CENTRE && r.L[i - 1] >= 0.115f * CENTRE) ++restarts;   // falls back to the start
+    check (restarts >= 13 && restarts <= 15, "stutter: about 15 restarts per second (" + std::to_string (restarts) + ")");
+    // the ramp never gets past 1/15 s
+    check (r.peak ((size_t) r.frames (0.2), r.L.size()) < (0.1f + 0.8f / 15.0f * 1.1f) * CENTRE + 0.01f,
+           "stutter: every grain is the start of the sample");
+    check (r.maxStep() < 0.03f, "stutter: crossfaded restarts");
+}
+
+void testPitch()
+{
+    // a 0.1 s sample in Gap loop: one octave up plays it in 0.05 s
+    for (float y : { 0.5f, 1.0f })
+    {
+        Rig r ((int) (SR * 0.1));
+        r.p.mode = Mode::GapLoop;
+        r.p.pitchOn = true; r.p.pitchMin = -12; r.p.pitchMax = 12;
+        r.box (0, 0.5f, y, 0);
+        r.mic (0.5f, y);
+        r.run (r.frames (0.4));
+        // length of the first sounding run
+        size_t a = 0;
+        while (a < r.L.size() && std::abs (r.L[a]) < 1e-4f) ++a;
+        size_t b = a;
+        while (b < r.L.size() && std::abs (r.L[b]) >= 1e-4f) ++b;
+        const double secs = (double) (b - a) / SR;
+        const double want = y > 0.9f ? 0.05 : 0.1;
+        check (near (secs, want, 0.003), "pitch from the height: pass of " + std::to_string (secs) + " s");
+    }
+    // a 44.1 kHz sample keeps its pitch at any output rate
+    Rig r;
+    auto s = makeSample (44100 / 10, 44100.0, [] (int) { return 0.5f; });
+    r.e->samples[3].store (s.get());
+    r.p.mode = Mode::GapLoop;
+    r.box (0, 0.5f, 0.5f, 3);
+    r.run (r.frames (0.3));
+    size_t a = 0;
+    while (a < r.L.size() && std::abs (r.L[a]) < 1e-4f) ++a;
+    size_t b = a;
+    while (b < r.L.size() && std::abs (r.L[b]) >= 1e-4f) ++b;
+    check (near ((double) (b - a) / SR, 0.1, 0.002), "44.1 kHz sample plays at its own rate");
+}
+
+void testPan()
+{
+    Rig r;
+    r.p.panOn = true;
+    r.box (0, Rig::right (100), 0.5f);
+    r.run (r.frames (0.2));
+    const size_t i = (size_t) r.frames (0.15);
+    check (r.R[i] > r.L[i] * 1.2f, "box to the right sounds to the right");
+    r.p.panOn = false;
+    r.run (r.frames (0.2));
+    check (near (r.L.back(), r.R.back(), 1e-4), "pan off: centred");
+}
+
+void testMuteAndStop()
+{
+    Rig r;
+    r.box (0, 0.5f, 0.5f);
+    r.run (r.frames (0.1));
+    r.e->boxes.mute[0] = 1;
+    const size_t m = r.L.size();
+    r.run (r.frames (0.1));
+    check (r.peak (m + (size_t) r.frames (MUTE_S + 0.003), r.L.size()) == 0.0f, "mute: silent after the fade");
+    check (r.maxStep() < 0.02f, "mute: no click");
+    r.e->boxes.mute[0] = 0;
+    r.run (r.frames (0.1));
+    check (r.e->status.starts[0].load() == 2, "unmute: the box starts again from the beginning");
+
+    r.p.play = false;
+    const size_t s = r.L.size();
+    r.run (r.frames (0.1));
+    check (r.peak (s + (size_t) r.frames (STOP_S + 0.003), r.L.size()) == 0.0f, "stop: silent after 30 ms");
+    check (r.peak (s, s + (size_t) r.frames (0.010)) > 0.1f, "stop: fades, does not cut");
+    check (r.maxStep() < 0.02f, "stop: no click");
+    r.p.play = true;
+    r.run (r.frames (0.05));
+    check (r.e->status.starts[0].load() == 3, "play again: starts again");
+}
+
+void testLeaveAndEnter()
+{
+    Rig r;
+    r.box (0, 0.5f, 0.5f);
+    r.run (r.frames (0.1));
+    r.mic (0.1f, 0.1f);                     // the microphone leaves
+    r.run (r.frames (0.3));
+    check (r.e->status.sounding.load() == 0, "box out of the circle stops");
+    check (r.peak (r.L.size() - 100, r.L.size()) == 0.0f, "and is silent");
+    r.mic (0.5f, 0.5f);
+    r.run (r.frames (0.1));
+    check (r.e->status.starts[0].load() == 2, "re-entering starts from the beginning");
+    check (r.maxStep() < 0.03f, "moving the microphone: no click");
+}
+
+void testSwapSample()
+{
+    Rig r;
+    r.box (0, 0.5f, 0.5f, 0);
+    r.run (r.frames (0.1));
+    r.e->boxes.sample[0] = 1;
+    r.run (r.frames (0.1));
+    check (r.e->status.starts[0].load() == 2, "new sample: the box restarts with it");
+    check (r.maxStep() < 0.03f, "sample swap: no click");
+    r.e->boxes.sample[0] = -1;
+    r.run (r.frames (0.1));
+    check (r.e->status.sounding.load() == 0 && r.peak (r.L.size() - 100, r.L.size()) == 0.0f, "no sample: silent");
+}
+
+void testRetired()
+{
+    Rig r;
+    r.box (0, 0.5f, 0.5f, 0);
+    r.run (r.frames (0.1));
+    r.dc->retired = true;
+    r.run (256);
+    r.run (r.frames (0.1));
+    check (r.e->status.retiredRefs.load() == 0, "retired sample released");
+    check (r.peak (r.L.size() - 100, r.L.size()) == 0.0f, "retired sample stops sounding");
+}
+
+void testAutoMove()
+{
+    std::vector<float> xs1;
+    int differ = 0;
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        Rig r;
+        r.p.autoMove = true;
+        float lastX = 0.5f, lastY = 0.5f, maxSpeed = 0, minX = 1, maxX = 0, minY = 1, maxY = 0;
+        const int step = r.frames (0.05);
+        double travelled = 0;
+        for (int k = 0; k < 200; ++k)     // 10 s
+        {
+            r.run (step);
+            const float x = r.e->status.micX.load(), y = r.e->status.micY.load();
+            if (pass == 0) xs1.push_back (x);
+            else if (x != xs1[(size_t) k]) ++differ;
+            const double d = StockEngine::distance (lastX, lastY, x, y, 4.0f / 3.0f);
+            travelled += d;
+            maxSpeed = std::max (maxSpeed, (float) (d / 0.05));
+            minX = std::min (minX, x); maxX = std::max (maxX, x); minY = std::min (minY, y); maxY = std::max (maxY, y);
+            lastX = x; lastY = y;
+        }
+        if (pass == 1)
+        {
+            check (maxSpeed < AUTO_SPEED * 3.0f, "auto move: speed bounded (" + std::to_string (maxSpeed) + ")");
+            check (travelled > 300, "auto move: it moves (" + std::to_string (travelled) + " units in 10 s)");
+            check (minX >= 0 && maxX <= 1 && minY >= 0 && maxY <= 1, "auto move: stays in the field");
+            check (maxX - minX > 0.2f || maxY - minY > 0.2f, "auto move: wanders around");
+            check (differ == 0, "auto move: deterministic for a seed");
+        }
+    }
+    {
+        // same seed, same path
+        Rig a, b;
+        a.p.autoMove = b.p.autoMove = true;
+        a.run (a.frames (2.0)); b.run (b.frames (2.0));
+        check (a.e->status.micX.load() == b.e->status.micX.load(), "auto move: same seed, same path");
+    }
+    {
+        // putting the microphone somewhere while it wanders: it continues from there
+        Rig r;
+        r.p.autoMove = true;
+        r.run (r.frames (1.0));
+        r.mic (0.1f, 0.9f);
+        r.run (CONTROL_N * 2);
+        check (StockEngine::distance (r.e->status.micX.load(), r.e->status.micY.load(), 0.1f, 0.9f, 4.0f / 3.0f) < 2.0f,
+               "auto move: continues from where the microphone is put");
+        r.p.autoMove = false;
+        r.mic (0.3f, 0.3f);
+        r.run (CONTROL_N * 2);
+        check (r.e->status.micX.load() == 0.3f && r.e->status.micY.load() == 0.3f, "auto move off: microphone where the model puts it");
+    }
+}
+
+void testMasterAndMeters()
+{
+    Rig r;
+    r.box (0, 0.5f, 0.5f);
+    r.p.masterDb = -6.0f;
+    r.run (r.frames (0.2));
+    check (near (r.L.back(), 0.5 * CENTRE * std::pow (10.0, -6.0 / 20.0), 0.004), "master volume in dB");
+    check (r.e->status.peakL.load() > 0.1f, "peak meter");
+    r.p.masterDb = MIN_DB;
+    r.run (r.frames (0.2));
+    check (std::abs (r.L.back()) < 1e-4f, "master at minimum: silent");
+    check (r.finite(), "no NaN / inf");
+}
+
+void testStress()
+{
+    // every box, every mode, a moving microphone, stereo samples, changing pitch range: finite and bounded
+    Rig r;
+    auto st = makeSample ((int) (SR * 0.3), SR, [] (int i) { return 0.9f * (float) std::sin (i * 0.05); }, true);
+    r.e->samples[4].store (st.get());
+    r.p.autoMove = true; r.p.pitchOn = true; r.p.panOn = true; r.p.range = MAX_RANGE;
+    for (int b = 0; b < NUM_BOXES; ++b) r.box (b, 0.2f + 0.2f * (float) (b % 4), 0.2f + 0.2f * (float) (b / 4), b % 2 == 0 ? 4 : 1);
+    for (int k = 0; k < 30; ++k)
+    {
+        r.p.mode = (Mode) (k % 3);
+        r.p.pitchGrid = pitchGridFromIndex (k % 4);
+        r.p.pitchMin = (float) -(k % 25); r.p.pitchMax = (float) (k % 25);
+        r.run (r.frames (0.1), 1 + (k * 97) % 700);
+    }
+    check (r.finite(), "stress: finite");
+    check (r.peak (0, r.L.size()) < 16.0f, "stress: bounded");
+}
+} // namespace
+
+int main (int argc, char** argv)
+{
+    if (argc > 1) SR = std::atof (argv[1]);
+    if (SR <= 0) SR = 44100.0;
+    testGeometry();
+    testStoppedSilent();
+    testCentreLevel();
+    testDistanceLevel();
+    testBlockSizeIndependence();
+    testLoopSeamless();
+    testGapLoop();
+    testStutter();
+    testPitch();
+    testPan();
+    testMuteAndStop();
+    testLeaveAndEnter();
+    testSwapSample();
+    testRetired();
+    testAutoMove();
+    testMasterAndMeters();
+    testStress();
+    std::printf ("%s: %d checks, %d failures (%.0f Hz)\n", failures ? "FAILED" : "OK", checks, failures, SR);
+    return failures ? 1 : 0;
+}

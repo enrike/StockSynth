@@ -48,3 +48,27 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
   fetched and built from this session (the action was refused); it was not needed because the source text is in
   the movie. Note for the guide: try the source text in the script members first; ProjectorRays only when the movie
   was saved without it (protected / `.dxr`).
+
+## First version (2026-12-14)
+
+- **A loaded sample with no box selected** goes to every box that has no sample (the original started with every
+  box playing the first sound); with boxes selected, to the selected boxes (decision 8 / ORIGINAL.md §6.6). The
+  toast says which. To confirm with the owner.
+- **Box colours**: the original's `colorTable` (1 × 480 px) sampled every 24 px and interpolated, stretched over
+  the whole height of the field (fixes §6.3).
+- **Opacity** of a sounding box: 17 % + 1.5 × its gain (so a box well inside the circle is opaque, as the
+  original's > 100 % blend), white and 17 % when silent; a muted box also shows a diagonal (the original only made
+  it faint, which looks the same as a box outside the circle).
+- **Mode** is a three-segment toggle (`ChoiceToggle` in `ui/InspectorComponent.h`, the look of the template's
+  two-segment `SegmentedToggle`). Note for the guide: a multi-segment toggle could join `IxiUiKit.h`.
+- **Esc** puts a carried microphone down and stops (Play off), as Space. Del does nothing (decision 12).
+- **Guides** start hidden (the original had none); G or the panel shows them.
+
+## Notes for the guide (to bring to ixi-juce-guide)
+
+- `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,
+  `download-artifact@v4` (the guide says v6 / v7) and the GUI tests without openbox / `scripts/run-gui-tests.sh`.
+  This repo uses SpinDrum's workflow, which has both.
+- JUCE 9 on Linux needs `libxi-dev` (`X11/extensions/XInput2.h`); the guide's list of packages for a fresh session
+  should include it (the CI list already does).
+- ProjectorRays: see "Reading the original" above.

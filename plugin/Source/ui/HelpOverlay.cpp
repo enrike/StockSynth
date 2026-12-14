@@ -1,0 +1,108 @@
+// StockSynth — quick help. SPDX-License-Identifier: GPL-3.0-or-later
+#include "HelpOverlay.h"
+
+namespace stocksynth
+{
+using namespace juce;
+using namespace ixi::ui;
+
+const char* const HELP_TEXT = R"(THE IDEA
+StockSynth is a field of 16 sound boxes and a microphone. Every box plays a sample; the microphone listens to the boxes inside its circle, louder the nearer they are to its centre, and does not hear the ones outside. Move the microphone, move the boxes, or let the microphone wander by itself (Auto move): the music is what the microphone hears. Where a box is sets how it sounds: bottom <-> top = pitch (from the minimum to the maximum of the Pitch Range, -24 to +24 semitones by default), left <-> right = stereo pan.
+
+GET STARTED
+- Load a sample: Load Sample(s) in the BOXES card, or drop audio files on the window. With no box selected, every box without a sample takes it; with boxes selected, they take it.
+- Press Play (top bar, or Space). StockSynth starts stopped.
+- Click the microphone (the cross) to pick it up: it follows the mouse and the boxes listen there. Click on empty space to put it down.
+
+BOXES
+- Click selects a box; Shift / Ctrl / Cmd + click adds or removes boxes; drag on empty space to box-select (with those keys it adds). Ctrl / Cmd + A selects all.
+- Drag a box to move it (the selected boxes move together, and stop at the edges of the field). Arrow keys move the selection (Shift: faster). With a pitch Grid, a dragged box sticks to it.
+- A box that enters the circle starts its sample from the beginning; one that leaves fades out. A sounding box is filled with the colour of its height; a silent one is white and faint. Selected boxes have a red border.
+- Sample (BOXES card): picking a sample gives it to the selected boxes. Under it: Load Sample(s); delete (click twice) removes the sample shown from the library and the boxes that play it go silent; delete all (click twice) empties the library. The files on disk are never touched.
+- Mute (or right-click a box): the box stays silent inside the circle; muted boxes show a diagonal.
+- Hover over a box to see its sound, pitch, volume and pan (F switches this off).
+
+MICROPHONE
+- Range: the radius of the circle (60 to 254). In the centre a box plays at full volume; at the edge, at none.
+- Auto move (A): the microphone wanders along random curves at a steady speed; it cannot be picked up while it moves. Turning it off leaves it where it is. Centre puts it back in the middle.
+
+SOUND
+- Mode, for every box (keys 1, 2, 3): Stutter restarts the sample 15 times a second (a buzz of its first moments); Gap loop plays the whole sample, a short gap, and again; Loop loops the whole sample without a gap.
+- The pitch follows a box while you move it. Pitch Range sets the pitch at the bottom and top of the field (-36 to +36 st; double-click: +/-24). Pitch (X) off: every sample plays as it is.
+- Grid sets what a dragged box sticks to (pitch only): Off = free, Cents = the cent marks on the left, Scale = the notes of the chosen scale, Harmonic = the harmonic series of the lowest pitch of the range. With Scale and Harmonic every box also plays on the grid wherever it is (the scale's root is each sample's own pitch).
+- Pan (P) off: every box in the centre.
+
+SAMPLING
+- Records a sound into the library. Source: Input 1, Input 2, Input 1+2 (stereo), StockSynth output (after the master Vol) or Input + StockSynth output. Inputs 1 and 2 make mono samples, the rest stereo.
+- The inputs are the ones chosen in Options > Audio/MIDI Settings. In a plugin the host has to give StockSynth an audio input (not every host does it for an instrument); StockSynth output can always be recorded. The input is never heard through StockSynth.
+- Start at (off when all the way left) waits until the sound reaches that level (the amber mark on the meter).
+- Sample (or R) starts, and again stops. Each recording is saved at once as Music/StockSynth/recordings/rec-001.wav, rec-002.wav... (32-bit float), added to the library and given to the selected boxes (or to the boxes without a sample). Recordings stop by themselves after 1 minute.
+
+SETTINGS & SESSIONS, TOP BAR
+- Background changes the field colour (the microphone turns light grey on dark colours); Guides (G) shows or hides the pitch lines and the pan centre; Info tooltip (F).
+- Session: Save writes everything to a .json file (stocksynth-<sample>-<date>.json): the settings, the 16 boxes, the microphone and the list of samples. The audio itself is not copied: samples are found by their path or, if they moved, next to the .json file; missing ones are listed and link automatically once you load them.
+- Saved and imported sessions go to the menu (kept when you close StockSynth). Pick one to load it; pick the current one again to go back to how it was saved. Switching sessions never starts or stops Play. Import accepts several files (also dropped .json files): the first one is loaded. Sessions of other apps are refused. The x removes the selected session from the menu (the file stays).
+- new session (click twice): the boxes back in their grid with no sample, the microphone in the centre, default settings; the samples and the menu are kept. reset to default (click twice): every setting back to default; boxes, samples and sessions are kept.
+- The plugin state saved by your DAW includes the boxes, the microphone and the sample paths, which are reloaded automatically.
+- Top bar: Play / Stop; boxes sounding; L/R meters in dBFS with peak values (red above 0 dB, click to reset); master Vol; Rec WAV records the master output (24-bit stereo) to Music/StockSynth until you press Stop Rec.
+- Standalone app: Options only has the audio settings; use Session to save and load.
+
+SHORTCUTS
+Space ................. Play / stop
+1 / 2 / 3 ............. Mode: Stutter / Gap loop / Loop
+Arrows (+Shift) ....... Move the selected boxes
+Ctrl / Cmd + A ........ Select all boxes
+Right click ........... Mute / unmute a box
+A ..................... Auto move on / off
+P / X ................. Pan / pitch on or off
+F ..................... Info tooltip on / off
+G ..................... Show / hide guides
+R ..................... Sampling on / off
+Esc ................... Close this help / stop (Play off)
+H / ? ................. This help
+
+StockSynth was first made by ixi software in 2004 (Macromedia Director); this is its JUCE version, by www.ixi-audio.net.
+StockSynth is free software under the GNU GPL v3 or later.)";
+
+HelpOverlay::HelpOverlay()
+{
+    body.setMultiLine (true, true);
+    body.setReadOnly (true);
+    body.setScrollbarsShown (true);
+    body.setCaretVisible (false);
+    body.setFont (sans (12.5f));
+    body.setColour (TextEditor::backgroundColourId, Colours::white);
+    body.setColour (TextEditor::outlineColourId, Colours::transparentBlack);
+    body.setColour (TextEditor::focusedOutlineColourId, Colours::transparentBlack);
+    body.setColour (TextEditor::textColourId, slate700);
+    body.setText (String::fromUTF8 (HELP_TEXT), false);
+    body.setWantsKeyboardFocus (false);
+    addAndMakeVisible (body);
+    closeBtn.onClick = [this] { setVisible (false); };
+    addAndMakeVisible (closeBtn);
+}
+
+void HelpOverlay::paint (Graphics& g)
+{
+    g.fillAll (slate900.withAlpha (0.45f));
+    g.setColour (Colours::white); g.fillRoundedRectangle (panelArea.toFloat(), 8.0f);
+    g.setColour (slate800); g.drawRoundedRectangle (panelArea.toFloat().reduced (0.5f), 8.0f, 1.0f);
+    g.setColour (slate900); g.setFont (sans (15.0f, true));
+    g.drawText ("StockSynth", panelArea.getX() + 16, panelArea.getY() + 10, 100, 22, Justification::centredLeft);
+    g.setColour (muted); g.setFont (sans (11.0f));
+    g.drawText ("quick help", panelArea.getX() + 114, panelArea.getY() + 10, 100, 22, Justification::centredLeft);
+    g.setFont (mono (9.0f));
+    g.drawText ("Esc to close", panelArea.getRight() - 116, panelArea.getY() + 10, 100, 22, Justification::centredRight);
+    g.setColour (slate200);
+    g.fillRect (panelArea.getX(), panelArea.getY() + 40, panelArea.getWidth(), 1);
+    g.fillRect (panelArea.getX(), panelArea.getBottom() - 48, panelArea.getWidth(), 1);
+}
+
+void HelpOverlay::resized()
+{
+    panelArea = getLocalBounds().reduced (16).withSizeKeepingCentre (std::min (680, getWidth() - 32), std::min (760, (int) (getHeight() * 0.88)));
+    body.setBounds (panelArea.getX() + 12, panelArea.getY() + 44, panelArea.getWidth() - 24, panelArea.getHeight() - 96);
+    closeBtn.setBounds (panelArea.getRight() - 16 - 70, panelArea.getBottom() - 38, 70, 28);
+}
+
+} // namespace stocksynth

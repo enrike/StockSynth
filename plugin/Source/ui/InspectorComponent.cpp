@@ -1,0 +1,614 @@
+// StockSynth — right panel. SPDX-License-Identifier: GPL-3.0-or-later
+#include "InspectorComponent.h"
+
+namespace stocksynth
+{
+using namespace juce;
+using namespace ixi::ui;
+
+// ---------------------------------------------------------------- look: two-value slider
+void StockSynthLookAndFeel::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float minPos, float maxPos,
+                                            Slider::SliderStyle style, Slider& s)
+{
+    if (style != Slider::TwoValueHorizontal)
+    {
+        IxiLookAndFeel::drawLinearSlider (g, x, y, w, h, pos, minPos, maxPos, style, s);
+        return;
+    }
+    const float cy = (float) y + (float) h * 0.5f;
+    auto track = Rectangle<float> ((float) x, cy - 2.0f, (float) w, 4.0f);
+    g.setColour (slate200);
+    g.fillRoundedRectangle (track, 2.0f);
+    g.setColour (fg);
+    g.fillRect (Rectangle<float> (minPos, cy - 2.0f, maxPos - minPos, 4.0f));
+    const float r = 6.5f;
+    for (float p : { minPos, maxPos })
+    {
+        g.setColour (s.isMouseOverOrDragging() ? slate700 : fg);
+        g.fillEllipse (p - r, cy - r, r * 2, r * 2);
+        g.setColour (Colours::white);
+        g.drawEllipse (p - r + 0.5f, cy - r + 0.5f, r * 2 - 1, r * 2 - 1, 1.0f);
+    }
+}
+
+// ---------------------------------------------------------------- RegionEditor (from Lauki)
+
+// ---------------------------------------------------------------- RecMeter (from Lauki)
+static constexpr float RM_MIN = -60, RM_MAX = 6, RM_FLOOR = -90, RM_FALL = 22;
+
+float RecMeter::xOf (float db) const
+{
+    return 1.0f + (jlimit (RM_MIN, RM_MAX, db) - RM_MIN) / (RM_MAX - RM_MIN) * ((float) getWidth() - 2.0f);
+}
+
+void RecMeter::update (float pl, float pr, bool st, float thr, double dt)
+{
+    const double now = Time::getMillisecondCounterHiRes();
+    const float lv[2] = { pl > 0 ? 20.0f * std::log10 (pl) : RM_FLOOR, pr > 0 ? 20.0f * std::log10 (pr) : RM_FLOOR };
+    for (int i = 0; i < 2; ++i)
+    {
+        auto& c = chans[i];
+        const float v = std::max (RM_FLOOR, lv[i]);
+        c.disp = v > c.disp ? v : std::max (RM_FLOOR, c.disp - RM_FALL * (float) dt);
+        if (v >= c.hold) { c.hold = v; c.holdUntil = now + 1500; }
+        else if (now > c.holdUntil) c.hold = std::max (c.disp, c.hold - RM_FALL * (float) dt);
+    }
+    stereo = st; threshold = thr;
+    String key;
+    key << (int) st << roundToInt (xOf (thr)) << "|";
+    for (auto& c : chans) key << roundToInt (xOf (c.disp)) << ":" << roundToInt (xOf (c.hold)) << "|";
+    if (key != lastKey) { lastKey = key; repaint(); }
+}
+
+void RecMeter::paint (Graphics& g)
+{
+    const float w = (float) getWidth(), h = (float) getHeight();
+    g.setColour (Colour (0xff171b22));
+    g.fillRoundedRectangle (0, 0, w, h, 2.0f);
+    ColourGradient grad (Colour (0xff15803d), xOf (RM_MIN), 0, Colour (0xffb91c1c), xOf (RM_MAX), 0, false);
+    const std::pair<float, uint32> stops[] = { { -18.f, 0xff22c55e }, { -9.f, 0xffa3e635 }, { -6.f, 0xfffacc15 }, { -3.f, 0xfffb923c }, { 0.f, 0xffef4444 } };
+    for (auto& [db, col] : stops) grad.addColour ((xOf (db) - xOf (RM_MIN)) / (xOf (RM_MAX) - xOf (RM_MIN)), Colour (col));
+    const int rows = stereo ? 2 : 1;
+    const float gap = 2, bh = (h - 2 - gap * (float) (rows - 1)) / (float) rows;
+    for (int i = 0; i < rows; ++i)
+    {
+        const auto& c = chans[i];
+        const float y = 1 + (float) i * (bh + gap);
+        if (c.disp > RM_MIN) { g.setGradientFill (grad); g.fillRect (1.0f, y, xOf (c.disp) - 1.0f, bh); }
+        if (c.hold > RM_MIN)
+        {
+            g.setColour (c.hold > 0 ? Colour (0xffef4444) : Colours::white.withAlpha (0.8f));
+            g.fillRect (xOf (c.hold) - 1.0f, y, 2.0f, bh);
+        }
+    }
+    g.setColour (Colours::white.withAlpha (0.25f));
+    g.fillRect (xOf (0), 1.0f, 1.0f, h - 2);
+    if (threshold > kRecThresholdOff + 0.5f)
+    {
+        g.setColour (Colour (0xfffbbf24));
+        g.fillRect (xOf (threshold) - 1.0f, 0.0f, 2.0f, h);
+    }
+}
+
+// ---------------------------------------------------------------- InspectorContent
+static const char* const kModeHelp[kNumModes] = {
+    "Each box restarts its sample 15 times a second.",
+    "Each box plays its whole sample, a short gap, again.",
+    "Each box loops its whole sample." };
+
+InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) : model (m), apvts (a)
+{
+    auto add = [this] (std::initializer_list<Component*> cs) { for (auto* c : cs) addAndMakeVisible (c); };
+    auto initRow = [&] (ToggleRow& r, const String& name, const String& tip)
+    {
+        r.name.setText (name);
+        r.name.setTooltip (tip);
+        add ({ &r.name, &r.seg });
+    };
+
+    // ---------------- BOXES
+    add ({ &boxesHead, &boxesBadge, &selectAllBtn, &selectNoneBtn });
+    selectAllBtn.setTooltip ("Select every box (Ctrl/Cmd+A)");
+    selectAllBtn.onClick = [this] { model.selectAll(); };
+    selectNoneBtn.setTooltip ("Select no box (click on empty space)");
+    selectNoneBtn.onClick = [this] { model.clearSelection(); };
+
+    sampleLbl.setText ("Sample");
+    sampleBox.setTextWhenNoChoicesAvailable ("No samples");
+    sampleBox.setTextWhenNothingSelected ("No samples");
+    sampleBox.setTooltip ("The sound of the selected boxes: pick one to give it to them");
+    sampleBox.onChange = [this]
+    {
+        if (updating) return;
+        const int i = sampleBox.getSelectedItemIndex();
+        if (i < 0 || i >= (int) model.library.size()) return;
+        if (model.selected.empty())
+        {
+            model.currentSampleId = model.library[(size_t) i]->id;
+            model.notifyToast ("Select boxes first (click, Shift+click or drag a frame): the sample goes to the selected boxes.");
+            return;
+        }
+        model.setSampleForSelection (model.library[(size_t) i]->id);
+    };
+    loadBtn.setTooltip ("Load audio files into the library (or drop them on the window): the first goes to the selected boxes, "
+                        "or to the boxes without a sample when none is selected");
+    loadBtn.onClick = [this] { if (onLoadSamples) onLoadSamples(); };
+    deleteSampleBtn.setTooltip ("Remove the sample shown in the menu from the library (the file stays): the boxes that play it go silent");
+    deleteSampleBtn.onConfirm = [this]
+    {
+        const int i = sampleBox.getSelectedItemIndex();
+        if (i >= 0 && i < (int) model.library.size()) model.deleteSample (model.library[(size_t) i]->id);
+    };
+    deleteAllBtn.setTooltip ("Empty the library (the files stay)");
+    deleteAllBtn.onConfirm = [this] { model.deleteAllSamples(); };
+    add ({ &sampleLbl, &sampleBox, &loadBtn, &deleteSampleBtn, &deleteAllBtn });
+    initRow (muteRow, "Mute", "Muted boxes stay silent inside the circle. Right-click a box: mute / unmute it");
+    muteRow.seg.onChange = [this] (bool on) { if (! updating) model.setMuteSelected (on); };
+
+    // ---------------- MICROPHONE
+    add ({ &micHead, &micBadge });
+    rangeLbl.setText ("Range");
+    rangeLbl.setTooltip ("Radius of the circle: the boxes inside it sound, louder the nearer they are to the centre");
+    rangeSlider.setRange (MIN_RANGE, MAX_RANGE, 1.0);
+    rangeSlider.setDoubleClickReturnValue (true, DEFAULT_RANGE);
+    rangeSlider.setTooltip ("Radius of the microphone's circle (60 to 254; double-click: 128)");
+    rangeSlider.onValueChange = [this]
+    {
+        rangeVal.setText (String (roundToInt (rangeSlider.getValue())));
+        if (! updating) setParam ("range", (float) rangeSlider.getValue());
+    };
+    add ({ &rangeLbl, &rangeSlider, &rangeVal });
+    initRow (autoRow, "Auto move (A)", "The microphone wanders by itself along random curves, so the field plays by itself");
+    autoRow.seg.onChange = [this] (bool on) { if (! updating) model.setAutoMove (on); };
+    centreBtn.setTooltip ("Put the microphone back in the middle of the field");
+    centreBtn.onClick = [this] { model.centreMic(); };
+    pickBtn.setTooltip ("Pick the microphone up (or click it on the field): it follows the mouse and the boxes listen there; "
+                        "the next click on empty space puts it down");
+    pickBtn.onClick = [this]
+    {
+        if (model.micCarried) { const auto mp = model.micPosition(); model.putDownMic (mp.x, mp.y); }
+        else model.pickUpMic();
+    };
+    add ({ &centreBtn, &pickBtn });
+
+    // ---------------- SOUND
+    add ({ &soundHead });
+    modeLbl.setText ("Mode");
+    modeLbl.setTooltip ("How every box plays its sample (keys 1, 2, 3)");
+    modeSeg.setTooltip ("Stutter (1): restart 15 times a second. Gap loop (2): the whole sample, a short gap, again. Loop (3): seamless loop");
+    modeSeg.onChange = [this] (int i) { if (! updating) setParam ("mode", (float) i); syncParams(); };
+    add ({ &modeLbl, &modeSeg, &modeHelp });
+
+    pitchLbl.setText ("Pitch Range");
+    pitchLbl.setTooltip ("Pitch at the bottom and top of the field, in semitones (0 = the sample as it is)");
+    pitchScale.setFont (mono (9.0f));
+    pitchScale.setColour (muted);
+    pitchRange.setRange (-36, 36, 1);
+    pitchRange.setTooltip ("Bottom = minimum, top = maximum (-36 to +36 st). Double-click: +/-24");
+    pitchRange.onValueChange = [this]
+    {
+        if (updating) return;
+        int lo = (int) pitchRange.getMinValue(), hi = (int) pitchRange.getMaxValue();
+        if (hi <= lo) { if (pitchRange.getThumbBeingDragged() == 1) lo = hi - 1; else hi = lo + 1; }
+        setParam ("pitchMin", (float) lo);
+        setParam ("pitchMax", (float) hi);
+        syncParams();
+    };
+    pitchRange.addMouseListener (this, false);
+    add ({ &pitchLbl, &pitchVal, &pitchRange, &pitchScale });
+
+    gridLbl.setText ("Grid");
+    for (int i = 0; i < kNumPitchGrids; ++i) gridBox.addItem (kPitchGridNames[i], i + 1);
+    gridBox.setTooltip ("What a dragged box sticks to (pitch only). Scale and Harmonic also keep every box's pitch on the grid");
+    gridBox.onChange = [this]
+    {
+        const int g = gridBox.getSelectedItemIndex();
+        if (updating || g < 0) return;
+        setParam ("pitchGrid", (float) g);
+        static const char* msg[] = { "Pitch grid off: boxes move freely.",
+                                     "Boxes snap to the cent marks.",
+                                     "Every box plays in the scale (root = each sample's own pitch).",
+                                     "Every box plays on the harmonic series of the lowest pitch of the range." };
+        model.notifyToast (msg[g]);
+        syncParams();
+    };
+    for (int i = 0; i < kNumScales; ++i) scaleBox.addItem (kScales[i].name, i + 1);
+    scaleBox.setTooltip ("Scale of the Scale grid. Its root is each sample's own pitch (0 st)");
+    scaleBox.onChange = [this]
+    {
+        const int sc = scaleBox.getSelectedItemIndex();
+        if (updating || sc < 0) return;
+        setParam ("scale", (float) sc);
+        syncParams();
+    };
+    add ({ &gridLbl, &gridBox, &scaleBox });
+    initRow (pitchRow, "Pitch (X)", "On: the height of a box sets its pitch. Off: every sample plays as it is");
+    pitchRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("pitchOn", on ? 1.0f : 0.0f); syncParams(); };
+    initRow (panRow, "Pan (P)", "On: left / right on the field = stereo pan. Off: every box in the centre");
+    panRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("panOn", on ? 1.0f : 0.0f); syncParams(); };
+
+    // ---------------- SAMPLING (from Lauki)
+    add ({ &samplingHead, &recBadge, &recMeter });
+    recMeter.setTooltip ("Level of the chosen source (the amber mark is the Start at level)");
+    recSourceLbl.setText ("Source");
+    for (int i = 0; i < kNumRecSources; ++i) recSourceBox.addItem (kRecSourceNames[i], i + 1);
+    recSourceBox.setTooltip ("What to record: an input of the sound card (in a plugin, of the host), StockSynth's output or both");
+    recSourceBox.onChange = [this] { if (! updating) model.setRecSource ((RecSource) recSourceBox.getSelectedItemIndex()); };
+    recStartLbl.setText ("Start at");
+    recThreshold.setRange (kRecThresholdOff, 0.0, 1.0);
+    recThreshold.setTooltip ("Wait until the sound reaches this level (all the way left = start at once)");
+    recThreshold.onValueChange = [this] { if (! updating) model.setRecThresholdDb ((float) recThreshold.getValue()); };
+    recBtn.setTooltip ("Start / stop sampling (R): saved to Music/StockSynth/recordings and added to the library");
+    recBtn.onClick = [this] { model.toggleRecorder(); };
+    add ({ &recSourceLbl, &recSourceBox, &recStartLbl, &recThreshold, &recStartVal, &recBtn });
+
+    // ---------------- SETTINGS & SESSIONS (ixi template)
+    add ({ &settingsHead });
+    bgLbl.setText ("Background");
+    bgBtn.setTooltip ("Field background colour");
+    bgBtn.onClick = [this]
+    {
+        auto cs = std::make_unique<ColourSelector> (ColourSelector::showColourspace | ColourSelector::showSliders);
+        cs->setCurrentColour (model.background, dontSendNotification);
+        cs->setSize (240, 260);
+        struct L : ChangeListener
+        {
+            Model& m;
+            explicit L (Model& x) : m (x) {}
+            void changeListenerCallback (ChangeBroadcaster* b) override
+            {
+                m.background = static_cast<ColourSelector*> (b)->getCurrentColour().withAlpha (1.0f);
+                m.notifySettings();
+            }
+        };
+        static std::unique_ptr<L> listener;
+        listener = std::make_unique<L> (model);
+        cs->addChangeListener (listener.get());
+        CallOutBox::launchAsynchronously (std::move (cs), bgBtn.getScreenBounds(), nullptr);
+    };
+    guidesBtn.setTooltip ("Show or hide the pitch lines, the pan centre and their labels (G)");
+    guidesBtn.onClick = [this] { if (onToggleGuides) onToggleGuides(); };
+    add ({ &bgLbl, &bgBtn, &bgHex, &guidesBtn });
+    initRow (infoRow, "Info tooltip (F)", "Hovering a box shows its sound, pitch, volume and pan");
+    infoRow.seg.onChange = [this] (bool on) { if (! updating) { model.tooltipOn = on; model.notifySettings(); } };
+    add ({ &sessionRow });
+    sessionRow.onSelect = [this] (int i) { model.notifyToast (model.selectSession (i)); };
+    sessionRow.onRemove = [this] (int i) { model.notifyToast (model.store.remove (i)); rebuildSessions(); };
+    sessionRow.onSave = [this] { if (onSaveSession) onSaveSession(); };
+    sessionRow.onImport = [this] { if (onImportSession) onImportSession(); };
+    sessionRow.onNew = [this] { model.newSession(); };
+    sessionRow.onReset = [this] { model.resetToDefault(); };
+
+    model.addListener (this);
+    rebuildSampleList();
+    rebuildSessions();
+    syncRecorder();
+    setSize (300, 900);
+    syncFromModel();
+    syncParams();
+}
+
+InspectorContent::~InspectorContent() { model.removeListener (this); }
+
+void InspectorContent::rebuildSampleList()
+{
+    const ScopedValueSetter<bool> svs (updating, true);
+    sampleBox.clear (dontSendNotification);
+    for (size_t i = 0; i < model.library.size(); ++i) sampleBox.addItem (model.library[i]->name, (int) i + 1);
+    deleteAllBtn.setEnabled (! model.library.empty());
+}
+
+void InspectorContent::rebuildSessions()
+{
+    const ScopedLock sl (model.store.lock);
+    sessionRow.setSessions (model.store.displayNames(), model.store.selectedIndex());
+}
+
+void InspectorContent::syncFromModel()
+{
+    const ScopedValueSetter<bool> svs (updating, true);
+    const int nsel = (int) model.selected.size();
+    if (nsel == 0) boxesBadge.set ("NONE SELECTED", Badge::Tone::neutral);
+    else if (nsel == 1) boxesBadge.set ("BOX " + String (*model.selected.begin() + 1), Badge::Tone::info);
+    else boxesBadge.set (String (nsel) + " SELECTED", Badge::Tone::info);
+    boxesBadge.setTooltip (nsel == 0 ? "Click a box, Shift+click more or drag a frame: the sample and mute apply to the selected boxes"
+                                     : "The sample and mute apply to every selected box");
+    selectNoneBtn.setEnabled (nsel > 0);
+    muteRow.seg.setEnabled (nsel > 0);
+    bool allMuted = nsel > 0;
+    for (int i : model.selected) allMuted &= model.boxes[(size_t) i].mute;
+    muteRow.seg.setState (allMuted);
+
+    // the menu shows the sample of the selection (if they share one), else the current one
+    int shownId = model.currentSampleId;
+    String missing;
+    if (nsel > 0)
+    {
+        std::set<int> ids;
+        for (int i : model.selected) ids.insert (model.boxes[(size_t) i].sampleId);
+        if (ids.size() == 1) shownId = *ids.begin();
+        if (ids.size() == 1 && shownId == 0)
+            if (const auto& b = model.boxes[(size_t) *model.selected.begin()]; b.pending) missing = b.pending->name + " (missing)";
+    }
+    int sampleIdx = -1;
+    for (size_t i = 0; i < model.library.size(); ++i) if (model.library[i]->id == shownId) sampleIdx = (int) i;
+    if (sampleIdx >= 0) sampleBox.setSelectedItemIndex (sampleIdx, dontSendNotification);
+    else sampleBox.setSelectedId (0, dontSendNotification);
+    if (sampleIdx < 0 && missing.isNotEmpty()) sampleBox.setText (missing, dontSendNotification);
+    else if (sampleIdx < 0 && nsel > 0 && ! model.library.empty()) sampleBox.setText ("(none)", dontSendNotification);
+    deleteSampleBtn.setEnabled (sampleIdx >= 0);
+    deleteAllBtn.setEnabled (! model.library.empty());
+
+    bgBtn.setStyle ({ model.background, model.background.brighter (0.1f), line, slate700 });
+    bgHex.setText ("#" + model.background.toDisplayString (false).toLowerCase());
+    guidesBtn.setButtonText (model.guidesVisible ? "Hide Guides (G)" : "Show Guides (G)");
+    infoRow.seg.setState (model.tooltipOn);
+}
+
+void InspectorContent::syncParams()
+{
+    const ScopedValueSetter<bool> svs (updating, true);
+    rangeSlider.setValue (model.param ("range"), dontSendNotification);
+    rangeVal.setText (String (roundToInt (model.param ("range"))));
+    autoRow.seg.setState (model.flag ("autoMove"));
+    const int mode = jlimit (0, kNumModes - 1, (int) std::lround (model.param ("mode")));
+    modeSeg.setSelected (mode);
+    modeHelp.setText (kModeHelp[mode]);
+
+    const int lo = (int) std::lround (model.param ("pitchMin")), hi = (int) std::lround (model.param ("pitchMax"));
+    pitchRange.setMinAndMaxValues (lo, std::max (hi, lo + 1), dontSendNotification);
+    pitchVal.setText ((lo > 0 ? "+" : "") + String (lo) + " to " + (hi > 0 ? "+" : "") + String (hi) + " st");
+    const int g = (int) std::lround (model.param ("pitchGrid"));
+    gridBox.setSelectedItemIndex (g, dontSendNotification);
+    scaleBox.setSelectedItemIndex ((int) std::lround (model.param ("scale")), dontSendNotification);
+    scaleBox.setEnabled (g == (int) PitchGrid::Scale);
+    pitchRow.seg.setState (model.flag ("pitchOn"));
+    panRow.seg.setState (model.flag ("panOn"));
+}
+
+void InspectorContent::mouseDoubleClick (const MouseEvent& e)
+{
+    if (e.eventComponent == &pitchRange)
+    {
+        setParam ("pitchMin", -24.0f);
+        setParam ("pitchMax", 24.0f);
+        syncParams();
+    }
+}
+
+void InspectorContent::syncRecorder()
+{
+    const ScopedValueSetter<bool> svs (updating, true);
+    const bool active = model.isRecorderActive();
+    recSourceBox.setSelectedItemIndex ((int) model.recSource(), dontSendNotification);
+    recSourceBox.setEnabled (! active);
+    const float thr = model.recThresholdDb();
+    recThreshold.setValue (thr, dontSendNotification);
+    recStartVal.setText (thr <= kRecThresholdOff + 0.5f ? String ("off") : String (roundToInt (thr)) + " dB");
+    lastRecTick = 0;
+    tick();
+}
+
+void InspectorContent::tick()
+{
+    const double now = Time::getMillisecondCounterHiRes();
+    float l = 0, r = 0;
+    model.recorder.takePeaks (l, r);
+    recMeter.update (l, r, model.recorder.sourceIsStereo (model.recSource()), model.recThresholdDb(), 1.0 / 15.0);
+
+    // the microphone card: Auto move and carried can change by key, by host automation or on the field
+    const bool autoOn = model.flag ("autoMove");
+    if (autoOn != shownAuto || model.micCarried != shownCarried)
+    {
+        shownAuto = autoOn;
+        shownCarried = model.micCarried;
+        micBadge.set (autoOn ? "AUTO MOVE" : model.micCarried ? "CARRIED" : "STILL",
+                      autoOn ? Badge::Tone::ok : model.micCarried ? Badge::Tone::warn : Badge::Tone::neutral);
+        micBadge.setTooltip (autoOn ? "It wanders by itself (A stops it)" : model.micCarried ? "It follows the mouse: click on empty space to put it down"
+                                                                           : "Click it on the field to pick it up");
+        pickBtn.setButtonText (model.micCarried ? "Put down" : "Pick up");
+        pickBtn.setEnabled (! autoOn);
+        const ScopedValueSetter<bool> svs (updating, true);
+        autoRow.seg.setState (autoOn);
+        if (! cards.empty()) { const int bw = micBadge.getIdealWidth(); micBadge.setBounds (micBadge.getRight() - bw, micBadge.getY(), bw, micBadge.getHeight()); }
+    }
+
+    if (now - lastRecTick >= 250)
+    {
+        lastRecTick = now;
+        const auto st = model.recorder.getState();
+        const double secs = model.recorder.recordedSeconds();
+        const String t = String ((int) secs / 60) + ":" + String (std::fmod (secs, 60.0), 1).paddedLeft ('0', 4);
+        recBlink = ! recBlink;
+        if (st == SampleRecorder::State::Recording)
+        {
+            recBadge.set (u8 ("\xe2\x97\x8f REC ") + t, Badge::Tone::bad);
+            recBtn.setStyle (Btn::rec());
+            recBtn.setButtonText (u8 (recBlink ? "\xe2\x96\xa0 " : "   ") + "Stop (R)");
+        }
+        else if (st == SampleRecorder::State::Waiting)
+        {
+            recBadge.set ("WAITING", Badge::Tone::warn);
+            recBtn.setStyle (Btn::active());
+            recBtn.setButtonText (u8 ("Waiting\xe2\x80\xa6 (R to cancel)"));
+        }
+        else
+        {
+            recBadge.set ("READY", Badge::Tone::neutral);
+            recBtn.setStyle (Btn::danger());
+            recBtn.setButtonText (u8 ("\xe2\x97\x8f Sample (R)"));
+        }
+        const int bw = recBadge.getIdealWidth();
+        if (recBadge.getWidth() != bw && ! cards.empty())
+            recBadge.setBounds (recBadge.getRight() - bw, recBadge.getY(), bw, recBadge.getHeight());
+        // parameters can change from the host (automation): keep the controls in step
+        syncParams();
+    }
+}
+
+void InspectorContent::paint (Graphics& g)
+{
+    for (auto& c : cards) paintCard (g, c);
+    for (auto& [ci, y] : separators) if (ci < (int) cards.size()) paintSeparator (g, cards[(size_t) ci], y);
+    g.setColour (muted);
+    g.setFont (mono (9.0f));
+    const auto sr = pitchScale.getBounds();
+    g.drawText ("-36", sr, Justification::centredLeft);
+    g.drawText ("0 st", sr, Justification::centred);
+    g.drawText ("+36", sr, Justification::centredRight);
+}
+
+void InspectorContent::resized()
+{
+    const int W = getWidth();
+    cards.clear();
+    separators.clear();
+    constexpr int cardGap = 6, cardPad = 8, btnH = 24, btnGap = 5, rowH = 24;
+    int y = cardGap;
+    const int x0 = 8, cw = W - 16, ix = x0 + 10, iw = cw - 20;
+    auto sep = [&] { y += 6; separators.push_back ({ (int) cards.size(), y }); y += 5; };
+    auto head = [&] (Heading& h, Badge* b)
+    {
+        h.setBounds (ix, y, h.getIdealWidth(), 14);
+        if (b != nullptr) { const int bw = b->getIdealWidth(); b->setBounds (ix + iw - bw, y - 1, bw, 16); }
+        y += 14 + 6;
+    };
+    auto row = [&] (ToggleRow& r)
+    {
+        r.name.setBounds (ix, y + 2, iw - 84, 20);
+        r.seg.setBounds (ix + iw - 76, y + 2, 76, 20);
+        y += rowH;
+    };
+    auto two = [&] (Component& a, Component& b)
+    {
+        const int w2 = (iw - 6) / 2;
+        a.setBounds (ix, y, w2, btnH);
+        b.setBounds (ix + iw - w2, y, w2, btnH);
+        y += btnH + btnGap;
+    };
+    auto labelled = [&] (Txt& lbl, Component& c, Component* value, int lw, int vw, int h)
+    {
+        lbl.setBounds (ix, y, lw, h);
+        if (value != nullptr) value->setBounds (ix + iw - vw, y, vw, h);
+        c.setBounds (ix + lw + 6, y, iw - lw - 6 - (value != nullptr ? vw + 6 : 0), h);
+        y += h;
+    };
+
+    // ---- BOXES
+    int top = y;
+    y += cardPad;
+    head (boxesHead, &boxesBadge);
+    two (selectAllBtn, selectNoneBtn);
+    y -= btnGap;
+    sep();
+    labelled (sampleLbl, sampleBox, nullptr, 44, 0, 24);
+    y += 5;
+    {
+        auto r = Rectangle<int> (ix, y, iw, btnH);
+        const int small = (iw - 12) / 4;
+        deleteAllBtn.setBounds (r.removeFromRight (small));
+        r.removeFromRight (6);
+        deleteSampleBtn.setBounds (r.removeFromRight (small));
+        r.removeFromRight (6);
+        loadBtn.setBounds (r);
+        y += btnH;
+    }
+    sep();
+    y -= 2;
+    row (muteRow);
+    y += cardPad - 4;
+    cards.push_back ({ x0, top, cw, y - top });
+    y += cardGap;
+
+    // ---- MICROPHONE
+    top = y;
+    y += cardPad;
+    head (micHead, &micBadge);
+    labelled (rangeLbl, rangeSlider, &rangeVal, 44, 40, 20);
+    y += 2;
+    row (autoRow);
+    y += 2;
+    two (centreBtn, pickBtn);
+    y += cardPad - btnGap;
+    cards.push_back ({ x0, top, cw, y - top });
+    y += cardGap;
+
+    // ---- SOUND
+    top = y;
+    y += cardPad;
+    head (soundHead, nullptr);
+    labelled (modeLbl, modeSeg, nullptr, 44, 0, 22);
+    y += 3;
+    modeHelp.setBounds (ix + 50, y, iw - 50, 14);
+    y += 14;
+    sep();
+    pitchLbl.setBounds (ix, y, iw - 100, 16);
+    pitchVal.setBounds (ix + iw - 100, y, 100, 16);
+    y += 16;
+    pitchRange.setBounds (ix - 5, y, iw + 10, 22);
+    y += 21;
+    pitchScale.setBounds (ix, y, iw, 12);
+    y += 12 + 4;
+    {
+        auto r = Rectangle<int> (ix, y, iw, 22);
+        gridLbl.setBounds (r.removeFromLeft (38));
+        r.removeFromLeft (6);
+        gridBox.setBounds (r.removeFromLeft (92));
+        r.removeFromLeft (6);
+        scaleBox.setBounds (r);
+        y += 22 + 2;
+    }
+    row (pitchRow);
+    separators.push_back ({ (int) cards.size(), y });
+    row (panRow);
+    y += cardPad - 4;
+    cards.push_back ({ x0, top, cw, y - top });
+    y += cardGap;
+
+    // ---- SAMPLING
+    top = y;
+    y += cardPad;
+    {
+        const int bw = recBadge.getIdealWidth();
+        recBadge.setBounds (ix + iw - bw, y - 1, bw, 16);
+        const int titleW = samplingHead.getIdealWidth() + 8;
+        samplingHead.setBounds (ix, y, titleW, 14);
+        const int slotW = (int) std::ceil (textWidth (mono (9.0f), u8 ("\xe2\x97\x8f REC 0:00.0"))) + 14;
+        recMeter.setBounds (ix + titleW, y + 2, iw - titleW - slotW - 8, 10);
+        y += 14 + 6;
+    }
+    labelled (recSourceLbl, recSourceBox, nullptr, 52, 0, 22);
+    y += 6;
+    labelled (recStartLbl, recThreshold, &recStartVal, 52, 50, 20);
+    y += 6;
+    recBtn.setBounds (ix, y, iw, 26);
+    y += 26 + cardPad;
+    cards.push_back ({ x0, top, cw, y - top });
+    y += cardGap;
+
+    // ---- SETTINGS & SESSIONS
+    top = y;
+    y += cardPad;
+    head (settingsHead, nullptr);
+    {
+        const int half = (iw - 6) / 2;
+        bgLbl.setBounds (ix, y, 66, btnH);
+        bgBtn.setBounds (ix + 68, y + 2, 26, btnH - 4);
+        bgHex.setBounds (ix + 98, y, half - 98, btnH);
+        guidesBtn.setBounds (ix + iw - half, y, half, btnH);
+        y += btnH + 2;
+    }
+    row (infoRow);
+    sep();
+    sessionRow.setBounds (ix, y, iw, ixi::SessionRow::idealHeight);
+    y += ixi::SessionRow::idealHeight + cardPad;
+    cards.push_back ({ x0, top, cw, y - top });
+    y += cardGap;
+    contentHeight = y;
+    ignoreUnused (btnGap);
+    shownAuto = ! model.flag ("autoMove");   // refresh the microphone badge at its new place
+    tick();
+    repaint();
+}
+
+} // namespace stocksynth
