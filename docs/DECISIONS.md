@@ -64,7 +64,7 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - **Esc** puts a carried microphone down and stops (Play off), as Space. Del does nothing (decision 12).
 - **Guides** start hidden (the original had none); G or the panel shows them.
 
-## Notes for the guide (to bring to ixi-juce-guide)
+## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,
   `download-artifact@v4` (the guide says v6 / v7) and the GUI tests without openbox / `scripts/run-gui-tests.sh`.

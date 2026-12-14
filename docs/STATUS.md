@@ -13,7 +13,8 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
 - The owner answered the questions (`docs/DECISIONS.md`) and approved `docs/DESIGN.md`.
 - Branch `first-version` (local, on `original-analysis`): v0.1.0, the whole app as DESIGN.md says:
   engine (`dsp/StockEngine`), model, field, panel cards, top bar with Play / Stop, sessions, sampling, Rec WAV,
-  help, plugin state, README, `docs/screenshot.png`. Pushed (`main`, `original-analysis`, `first-version`).
+  help, plugin state, README, `docs/screenshot.png`. Merged into `main` (the owner asked for merge and release
+  v0.1.0; the owner creates the `v0.1.0` tag on `main`, which builds the three platforms and makes the Release).
 - Tests pass here: engine at 44.1 / 48 / 96 kHz, plugin tests (processor + model + editor, snapshots), host test
   (the built VST3 and LV2 loaded like a DAW): `scripts/run-gui-tests.sh ctest --test-dir build`. Also built and run
   with AddressSanitizer + UBSan (`build-asan`, Debug): all pass; UBSan's only reports are in JUCE's LV2 *host*
