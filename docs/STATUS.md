@@ -1,0 +1,38 @@
+# Status (handoff between Claude sessions)
+
+Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md and docs/ORIGINAL.md.
+
+## Where things are (2026-12-14)
+
+- Port of StockSynth (ixi software, Macromedia Director 8.5, 2004) to JUCE following
+  https://github.com/enrike/ixi-juce-guide, organised as SpinDrum (enrike/SpinDrum).
+- `main`: initial commit with a short README (decision 16).
+- Branch `original-analysis` (local, on `main`): `docs/ORIGINAL.md` (analysis of `stock6.dir`, read with a small RIFX
+  reader: Lingo source, score, bitmaps, texts, sound headers), working rules (`CLAUDE.md`).
+- The original file (`stock6.dir`) is not in the repo.
+- The owner answered the questions (`docs/DECISIONS.md`) and approved `docs/DESIGN.md`.
+- Branch `first-version` (local, on `original-analysis`): v0.1.0, the whole app as DESIGN.md says:
+  engine (`dsp/StockEngine`), model, field, panel cards, top bar with Play / Stop, sessions, sampling, Rec WAV,
+  help, plugin state, README, `docs/screenshot.png`. Merged into `main` (the owner asked for merge and release
+  v0.1.0; the owner creates the `v0.1.0` tag on `main`, which builds the three platforms and makes the Release).
+- Tests pass here: engine at 44.1 / 48 / 96 kHz, plugin tests (processor + model + editor, snapshots), host test
+  (the built VST3 and LV2 loaded like a DAW): `scripts/run-gui-tests.sh ctest --test-dir build`. Also built and run
+  with AddressSanitizer + UBSan (`build-asan`, Debug): all pass; UBSan's only reports are in JUCE's LV2 *host*
+  (`juce_LV2PluginFormat.cpp:549`, an uninitialised `bool` while the test host builds the LV2 editor), not in
+  StockSynth.
+
+## How to build and test here
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJUCE_DIR=/home/user/deps/JUCE
+cmake --build build
+scripts/run-gui-tests.sh ctest --test-dir build --output-on-failure
+scripts/run-gui-tests.sh build/stocksynth_plugin_tests_artefacts/Release/stocksynth_plugin_tests <shots-dir>
+```
+
+A fresh session needs `apt install` of the JUCE Linux packages (README) plus `libxi-dev`, `openbox`, `xvfb`.
+
+## Pending
+
+- The owner tries v0.1.0 (Linux Standalone build on push of `first-version`, after "sube").
+- Bring the notes of DECISIONS "Notes for the guide" to ixi-juce-guide.

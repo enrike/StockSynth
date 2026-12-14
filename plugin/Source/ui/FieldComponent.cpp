@@ -1,0 +1,398 @@
+// StockSynth — the field. SPDX-License-Identifier: GPL-3.0-or-later
+#include "FieldComponent.h"
+#include "../ixi/look/IxiUiKit.h"
+
+namespace stocksynth
+{
+using namespace juce;
+using namespace ixi::ui;
+
+static constexpr float MIC_UNITS = 15.0f;       // the cross (original: 15 x 15 px)
+static constexpr float FAINT = 0.17f;           // silent / muted boxes (original: blend 17)
+static const Colour BORDER { 0xff666666 };      // box border (original)
+static const Colour SELECTED { 0xffe11d1d };    // selected box border (original: red)
+
+FieldComponent::FieldComponent (Model& m) : model (m)
+{
+    model.addListener (this);
+    setOpaque (true);
+    setRepaintsOnMouseActivity (false);
+    startTimerHz (15);
+}
+
+FieldComponent::~FieldComponent() { model.removeListener (this); }
+
+// ---------------------------------------------------------------- geometry
+void FieldComponent::resized()
+{
+    if (getWidth() > 0 && getHeight() > 0)
+    {
+        model.aspect.store ((float) getWidth() / (float) getHeight());
+        model.notifyMic();   // the circle and the gains of the tooltips
+    }
+    invalidateGuides();
+}
+
+Point<float> FieldComponent::toNorm (Point<float> px) const
+{
+    return { jlimit (0.0f, 1.0f, px.x / std::max (1.0f, (float) getWidth())),
+             jlimit (0.0f, 1.0f, 1.0f - px.y / std::max (1.0f, (float) getHeight())) };
+}
+
+int FieldComponent::boxAt (Point<float> px) const
+{
+    const float half = boxPx() * 0.5f + 2.0f;   // a little margin: the boxes are small
+    for (auto it = model.order.rbegin(); it != model.order.rend(); ++it)
+    {
+        const auto& b = model.boxes[(size_t) *it];
+        const auto c = toPx (b.x, b.y);
+        if (std::abs (px.x - c.x) <= half && std::abs (px.y - c.y) <= half) return b.index;
+    }
+    return -1;
+}
+
+bool FieldComponent::isOnMic (Point<float> px) const
+{
+    const auto m = model.micPosition();
+    return toPx (m.x, m.y).getDistanceFrom (px) <= std::max (8.0f, MIC_UNITS * unitPx() * 0.6f);
+}
+
+Colour FieldComponent::ink() const
+{
+    // the original: light grey (200, 200, 200) when R + G + B < 300
+    const auto c = model.background;
+    return c.getRed() + c.getGreen() + c.getBlue() < 300 ? Colour (0xffc8c8c8) : Colours::black;
+}
+
+// ---------------------------------------------------------------- timer
+void FieldComponent::timerCallback()
+{
+    // a drag whose mouse-up was lost (focus change...) must not stay on
+    if (drag != Drag::None && ! ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) endDrag();
+    repaint();
+}
+
+void FieldComponent::updateCursor()
+{
+    if (model.micCarried) { setMouseCursor (MouseCursor::CrosshairCursor); startTimerHz (60); return; }
+    if (drag == Drag::None) startTimerHz (15);
+    if (drag == Drag::Boxes) setMouseCursor (MouseCursor::DraggingHandCursor);
+    else if (hoverIndex >= 0) setMouseCursor (MouseCursor::DraggingHandCursor);
+    else if (lastMouse.x >= 0 && ! model.flag ("autoMove") && isOnMic (lastMouse)) setMouseCursor (MouseCursor::PointingHandCursor);
+    else setMouseCursor (MouseCursor::NormalCursor);
+}
+
+// ---------------------------------------------------------------- painting
+int FieldComponent::pitchStepCents() const
+{
+    const auto p = model.engineParams();
+    const float pxPerSt = (float) getHeight() / std::max (1.0f, (float) (p.pitchMax - p.pitchMin));
+    return pxPerSt / 10.0f >= 2.0f ? 10 : 50;
+}
+
+void FieldComponent::paintGuides (Graphics& g)
+{
+    const auto p = model.engineParams();
+    const String key = String (getWidth()) + "x" + String (getHeight()) + "|" + model.background.toString() + "|"
+                     + String ((int) model.guidesVisible) + String ((int) p.pitchOn) + String ((int) p.panOn) + "|"
+                     + String (p.pitchMin) + ":" + String (p.pitchMax) + ":" + String ((int) p.pitchGrid) + ":" + String (p.scale);
+    if (guides.isValid() && key == guidesKey) { g.drawImageAt (guides, 0, 0); return; }
+    guidesKey = key;
+    guides = Image (Image::RGB, std::max (1, getWidth()), std::max (1, getHeight()), false);
+    Graphics gg (guides);
+    gg.fillAll (model.background);
+    if (! model.guidesVisible) { g.drawImageAt (guides, 0, 0); return; }
+
+    const float W = (float) getWidth(), H = (float) getHeight();
+    const Colour line = ink() == Colours::black ? Colours::black : Colours::white;
+    auto yOf = [&] (double st) { return (float) (H * (1.0 - (st - p.pitchMin) / (p.pitchMax - p.pitchMin))); };
+    gg.setFont (mono (9.0f));
+
+    if (p.pitchOn)
+    {
+        const double lo = p.pitchMin, hi = p.pitchMax;
+        auto hline = [&] (double st, float alpha, const String& label)
+        {
+            const float y = yOf (st);
+            gg.setColour (line.withAlpha (alpha));
+            gg.fillRect (0.0f, std::round (y), W, 1.0f);
+            if (label.isNotEmpty())
+            {
+                gg.setColour (line.withAlpha (0.45f));
+                gg.drawText (label, Rectangle<float> (4, y - 12, 60, 11), Justification::bottomLeft);
+            }
+        };
+        const float semitonePx = H / (float) (hi - lo);
+        if (p.pitchGrid == PitchGrid::Cents)
+        {
+            const int tick = pitchStepCents();
+            for (int k = (int) std::ceil (lo * 100.0 / tick) * tick; k <= (int) std::floor (hi * 100.0); k += tick)
+            {
+                const bool semi = k % 100 == 0, half = k % 50 == 0;
+                const float tw = semi ? 11.0f : half ? 7.0f : 4.0f, th = semi ? 1.5f : 1.0f;
+                gg.setColour (line.withAlpha (semi ? 0.35f : 0.22f));
+                gg.fillRect (0.0f, std::round (yOf (k / 100.0)) - th / 2, tw, th);
+            }
+        }
+        if (p.pitchGrid == PitchGrid::Harmonic)
+        {
+            const int count = harmonicCount (lo, hi);
+            for (int h = 1; h <= count; ++h)
+                hline (harmonicSemitones (lo, h), h == 1 || (h & (h - 1)) == 0 ? 0.16f : 0.08f,
+                       semitonePx * 12.0f * (float) (std::log2 (h + 1.0) - std::log2 ((double) h)) > 11.0f || (h & (h - 1)) == 0 ? "h" + String (h) : String());
+        }
+        else
+        {
+            for (int st = (int) std::ceil (lo); st <= (int) std::floor (hi); ++st)
+            {
+                const bool octave = st % 12 == 0;
+                if (p.pitchGrid == PitchGrid::Scale && ! inScale (st, p.scale)) continue;
+                if (! octave && semitonePx < 4.0f) continue;
+                const bool edge = st <= (int) std::ceil (lo) || st >= (int) std::floor (hi);
+                const String label = octave && ! edge ? (st > 0 ? "+" : "") + String (st) + " st" : String();
+                hline ((double) st, octave ? (st == 0 ? 0.22f : 0.15f) : 0.06f, label);
+            }
+        }
+    }
+    else
+    {
+        gg.setColour (line.withAlpha (0.45f));
+        gg.drawText ("Pitch off (X)", Rectangle<float> (4, 4, 120, 12), Justification::topLeft);
+    }
+    gg.setColour (line.withAlpha (p.panOn ? 0.16f : 0.08f));
+    for (float y = 0; y < H; y += 6) gg.fillRect (std::round (W * 0.5f), y, 1.0f, 3.0f);
+    gg.setColour (line.withAlpha (0.45f));
+    if (p.panOn)
+    {
+        gg.drawText ("L", Rectangle<float> (4, H - 14, 20, 11), Justification::bottomLeft);
+        gg.drawText ("R", Rectangle<float> (W - 24, H - 14, 20, 11), Justification::bottomRight);
+    }
+    else gg.drawText ("Pan off (P)", Rectangle<float> (W - 104, H - 14, 100, 11), Justification::bottomRight);
+    g.drawImageAt (guides, 0, 0);
+}
+
+void FieldComponent::paintBox (Graphics& g, const Box& b)
+{
+    const auto c = toPx (b.x, b.y);
+    const float s = boxPx();
+    const auto r = Rectangle<float> (s, s).withCentre (c).toNearestInt().toFloat();
+    // sounding: filled with the colour of its height, opacity = its gain (17..100 %); silent: white and faint
+    const float level = b.mute ? 0.0f : model.levelOf (b.index);
+    const bool sounding = level > 0.001f;
+    const float alpha = sounding ? jlimit (FAINT, 1.0f, FAINT + level * 1.5f) : FAINT;
+    g.setColour ((sounding ? heightColour (b.y) : Colours::white).withAlpha (alpha));
+    g.fillRect (r);
+    const bool sel = model.selected.count (b.index) > 0;
+    g.setColour ((sel ? SELECTED : BORDER).withAlpha (sel ? 1.0f : std::max (alpha, 0.45f)));
+    g.drawRect (r, sel ? 2.0f : 1.0f);
+    if (b.mute)
+    {
+        // a muted box: a small diagonal, so it reads as muted and not only as far away
+        g.setColour (BORDER.withAlpha (0.6f));
+        g.drawLine (r.getX() + 2, r.getBottom() - 2, r.getRight() - 2, r.getY() + 2, 1.0f);
+    }
+}
+
+void FieldComponent::paintMic (Graphics& g)
+{
+    const auto m = model.micPosition();
+    const auto c = toPx (m.x, m.y);
+    const float u = unitPx();
+    const Colour col = ink();
+    // the circle (30 %)
+    const float rad = model.param ("range") * u;
+    g.setColour (col.withAlpha (0.30f));
+    g.drawEllipse (c.x - rad, c.y - rad, 2 * rad, 2 * rad, 1.0f);
+    if (model.micCarried) return;   // the pointer is the cross while it is carried (original)
+    // the cross: four arms and a centre dot (original: 15 x 15 px)
+    const float half = std::max (6.0f, MIC_UNITS * 0.5f * u), gap = half * 0.3f, w = std::max (1.0f, u * 1.2f);
+    g.setColour (col);
+    g.fillRect (c.x - half, c.y - w * 0.5f, half - gap, w);
+    g.fillRect (c.x + gap, c.y - w * 0.5f, half - gap, w);
+    g.fillRect (c.x - w * 0.5f, c.y - half, w, half - gap);
+    g.fillRect (c.x - w * 0.5f, c.y + gap, w, half - gap);
+    g.fillRect (c.x - w * 0.5f, c.y - w * 0.5f, w, w);
+}
+
+void FieldComponent::paint (Graphics& g)
+{
+    paintGuides (g);
+    for (int i : model.order) paintBox (g, model.boxes[(size_t) i]);
+    paintMic (g);
+    if (drag == Drag::Box && ! box.isEmpty())
+    {
+        Path rect, dashed;
+        rect.addRectangle (box);
+        const float dashes[] = { 4.0f, 3.0f };
+        PathStrokeType (1.0f).createDashedStroke (dashed, rect, dashes, 2);
+        g.setColour (blue.withAlpha (0.07f));
+        g.fillRect (box);
+        g.setColour (blue);
+        g.fillPath (dashed);
+    }
+    if (model.library.empty() && ! model.isLoading())
+    {
+        g.setColour ((ink() == Colours::black ? slate700 : Colours::white).withAlpha (0.7f));
+        g.setFont (sans (13.0f));
+        g.drawFittedText ("Load a sample (Load Sample(s) in the panel, or drop audio files on the window), "
+                          "press Play (Space) and move the microphone or the boxes.",
+                          getLocalBounds().reduced (40).removeFromBottom (60), Justification::centred, 3);
+    }
+}
+
+// ---------------------------------------------------------------- mouse
+void FieldComponent::endDrag()
+{
+    drag = Drag::None;
+    box = {};
+    dragFrom.clear();
+    grabbedIndex = -1;
+    updateCursor();
+    repaint();
+}
+
+void FieldComponent::mouseDown (const MouseEvent& e)
+{
+    if (drag != Drag::None) endDrag();
+    const auto pos = e.position;
+    lastMouse = pos;
+    const int index = boxAt (pos);
+    const auto mods = e.mods;
+
+    if (mods.isPopupMenu())
+    {
+        // right click: mute / unmute that box (original)
+        if (index >= 0) model.toggleMute (index);
+        return;
+    }
+
+    if (index >= 0)
+    {
+        // boxes take the clicks, also while the microphone is carried (original)
+        if (mods.isShiftDown() || mods.isCommandDown() || mods.isCtrlDown())
+        {
+            model.toggleSelected (index);
+            if (! model.selected.count (index)) return;
+        }
+        else if (! model.selected.count (index)) model.selectOnly (index);
+        clickedInGroup = model.selected.size() > 1 && ! (mods.isShiftDown() || mods.isCommandDown() || mods.isCtrlDown());
+        model.bringToFront (index);
+        drag = Drag::Boxes;
+        moved = false;
+        grabbedIndex = index;
+        dragStart = pos;
+        dragFrom.clear();
+        for (int i : model.selected) dragFrom.push_back ({ i, { model.boxes[(size_t) i].x, model.boxes[(size_t) i].y } });
+        updateCursor();
+        startTimerHz (60);
+        return;
+    }
+
+    if (model.micCarried)
+    {
+        const auto n = toNorm (pos);
+        model.putDownMic (n.x, n.y);
+        return;
+    }
+    if (! model.flag ("autoMove") && isOnMic (pos))
+    {
+        model.pickUpMic();
+        return;
+    }
+
+    boxAdds = mods.isShiftDown() || mods.isCommandDown() || mods.isCtrlDown();
+    boxBase = boxAdds ? model.selected : std::set<int> {};
+    if (! boxAdds) model.clearSelection();
+    drag = Drag::Box;
+    dragStart = pos;
+    box = {};
+    startTimerHz (60);
+}
+
+std::vector<std::pair<int, Point<float>>> FieldComponent::draggedPositions (Point<float> delta) const
+{
+    float dx = delta.x / std::max (1.0f, (float) getWidth());
+    float dy = -delta.y / std::max (1.0f, (float) getHeight());
+    // the group moves together and stops at the edges (fixes ORIGINAL.md §6.9: no box is left outside)
+    for (auto& [index, from] : dragFrom)
+    {
+        dx = jlimit (-from.x, 1.0f - from.x, dx);
+        dy = jlimit (-from.y, 1.0f - from.y, dy);
+    }
+    // every dragged box sticks to the pitch grid on its own (as SpinDrum)
+    std::vector<std::pair<int, Point<float>>> pos;
+    for (auto& [index, from] : dragFrom)
+        pos.push_back ({ index, { from.x + dx, model.snapY (jlimit (0.0f, 1.0f, from.y + dy), pitchStepCents()) } });
+    return pos;
+}
+
+void FieldComponent::mouseDrag (const MouseEvent& e)
+{
+    lastMouse = e.position;
+    if (! ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) { endDrag(); return; }
+    if (model.micCarried && drag != Drag::Boxes)
+    {
+        const auto n = toNorm (e.position);
+        model.setMic (n.x, n.y);
+    }
+    if (drag == Drag::Boxes)
+    {
+        if (! moved && e.position.getDistanceFrom (dragStart) < 2.0f) return;
+        moved = true;
+        model.moveBoxes (draggedPositions (e.position - dragStart));
+    }
+    else if (drag == Drag::Box)
+    {
+        box = Rectangle<float> (dragStart, e.position);
+        std::set<int> ids = boxBase;
+        const float half = boxPx() * 0.5f;
+        for (auto& b : model.boxes)
+        {
+            const auto c = toPx (b.x, b.y);
+            if (box.intersects (Rectangle<float> (c.x - half, c.y - half, 2 * half, 2 * half))) ids.insert (b.index);
+        }
+        model.setSelection (ids);
+        repaint();
+    }
+}
+
+void FieldComponent::mouseUp (const MouseEvent&)
+{
+    // a click (no drag) on a box of a group selects only it
+    const int index = grabbedIndex;
+    const bool selectIt = drag == Drag::Boxes && ! moved && clickedInGroup;
+    clickedInGroup = false;
+    if (drag != Drag::None) endDrag();
+    if (selectIt) model.selectOnly (index);
+}
+
+void FieldComponent::mouseMove (const MouseEvent& e)
+{
+    lastMouse = e.position;
+    if (model.micCarried)
+    {
+        // carried: the boxes listen to the mouse (original)
+        const auto n = toNorm (e.position);
+        model.setMic (n.x, n.y);
+    }
+    hoverIndex = boxAt (e.position);
+    updateCursor();
+}
+
+String FieldComponent::getTooltip()
+{
+    if (drag != Drag::None || ! model.tooltipOn) return {};
+    const auto* b = model.getBox (hoverIndex);
+    if (b == nullptr) return {};
+    const auto p = model.engineParams();
+    const float gain = model.gainOf (*b);
+    String t;
+    t << "Box " << (b->index + 1) << (b->mute ? " (muted)" : "") << "\n"
+      << "sound: " << model.sampleNameOf (*b) << "\n"
+      << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (*b)) : String ("off")) << "\n"
+      << "volume: " << (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : String ("out of the circle")) << "\n"
+      << "pan: " << (p.panOn ? formatPan (b->x * 2.0f - 1.0f) : String ("off"));
+    return t;
+}
+
+} // namespace stocksynth

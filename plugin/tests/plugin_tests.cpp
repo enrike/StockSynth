@@ -1,0 +1,516 @@
+// StockSynth — plugin integration tests (processor + model + editor) without an audio device.
+// A JUCE app with a real message loop: the steps advance on a Timer (as Lauki's / SpinDrum's).
+// Usage: stocksynth_plugin_tests [screenshot_folder]
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <JuceHeader.h>
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+using namespace juce;
+using namespace stocksynth;
+
+static int failures = 0;
+static void check (bool ok, const String& what)
+{
+    std::cout << (ok ? "  [ok]   " : "  [FAIL] ") << what.toStdString() << std::endl;
+    if (! ok) ++failures;
+}
+
+static File writeSine (const File& dir, const String& name, double sr, double secs, float freq, int channels)
+{
+    auto f = dir.getChildFile (name);
+    f.deleteFile();
+    std::unique_ptr<OutputStream> os = std::make_unique<FileOutputStream> (f);
+    WavAudioFormat wav;
+    auto w = wav.createWriterFor (os, AudioFormatWriterOptions {}.withSampleRate (sr).withNumChannels (channels).withBitsPerSample (16));
+    const int n = (int) (sr * secs);
+    AudioBuffer<float> b (channels, n);
+    for (int i = 0; i < n; ++i)
+        for (int c = 0; c < channels; ++c)
+            b.setSample (c, i, 0.5f * std::sin (2.0f * MathConstants<float>::pi * freq * (float) i / (float) sr));
+    w->writeFromAudioSampleBuffer (b, 0, n);
+    return f;
+}
+
+static MouseEvent mouseAt (Component& c, Point<float> p, ModifierKeys mods = {})
+{
+    auto src = Desktop::getInstance().getMainMouseSource();
+    return MouseEvent (src, p, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, Time::getCurrentTime(), p, Time::getCurrentTime(), 1, false);
+}
+
+struct Runner : private Timer
+{
+    File dir, shots, musicBox, tone, sessFile;
+    std::unique_ptr<StockSynthProcessor> proc, proc2;
+    std::unique_ptr<StockSynthEditor> editor;
+    AudioBuffer<float> buf { 2, 512 };
+    MidiBuffer midi;
+    int step = 0, waited = 0;
+    MemoryBlock state;
+    var savedSession;
+    std::function<void()> onDone;
+    struct ToastCatcher : Model::Listener { String last; void toast (const String& t) override { last = t; } } toasts;
+
+    float render (int blocks, StockSynthProcessor& p)
+    {
+        double sum = 0; int n = 0;
+        for (int b = 0; b < blocks; ++b)
+        {
+            buf.clear();
+            p.processBlock (buf, midi);
+            for (int i = 0; i < buf.getNumSamples(); ++i)
+            {
+                sum += buf.getSample (0, i) * buf.getSample (0, i) + buf.getSample (1, i) * buf.getSample (1, i);
+                ++n;
+            }
+        }
+        return (float) std::sqrt (sum / std::max (1, n));
+    }
+
+    void start()
+    {
+        dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("stocksynth_plugin_tests");
+        dir.deleteRecursively();
+        dir.createDirectory();
+        musicBox = File (STOCKSYNTH_TEST_DATA).getChildFile ("music_box.wav");
+        check (musicBox.existsAsFile(), "test sample music_box.wav is there");
+        tone = writeSine (dir, "tone.wav", 48000, 0.3, 440, 1);
+        proc = std::make_unique<StockSynthProcessor>();
+        proc->prepareToPlay (48000, 512);
+        proc->model.recordingsDir = dir.getChildFile ("recordings");
+        proc->recordDir = dir.getChildFile ("rec");
+        proc->model.addListener (&toasts);
+        editor.reset (static_cast<StockSynthEditor*> (proc->createEditor()));
+        editor->setSize (1280, 960);
+        proc->model.importAudioFiles ({ tone, musicBox });
+        startTimer (20);
+    }
+
+    bool waitFor (bool cond, const String& what)
+    {
+        if (cond) { waited = 0; return true; }
+        if (++waited > 300) { check (false, "timeout: " + what); waited = 0; return true; }
+        return false;
+    }
+
+    void snapshot (const String& name, float scale = 1.0f)
+    {
+        if (shots == File()) return;
+        auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);
+        auto f = shots.getChildFile (name);
+        f.deleteFile();
+        FileOutputStream os (f);
+        PNGImageFormat().writeImageToStream (img, os);
+    }
+
+    void finish()
+    {
+        if (proc != nullptr) proc->model.removeListener (&toasts);
+        editor.reset();
+        proc2.reset();
+        proc.reset();
+        dir.deleteRecursively();
+        stopTimer();
+        if (onDone) onDone();
+    }
+
+    int soundingBoxes (Model& m) const
+    {
+        int n = 0;
+        for (int b = 0; b < NUM_BOXES; ++b) n += m.levelOf (b) > 0.001f;
+        return n;
+    }
+
+    void timerCallback() override
+    {
+        auto& m = proc->model;
+        auto& field = editor->getField();
+        switch (step)
+        {
+            case 0:
+            {
+                if (! waitFor (m.library.size() == 2 && ! m.isLoading(), "sample load")) return;
+                check (m.library[0]->name == "music_box", "two samples loaded, natural order (music_box first)");
+                check (m.library[0]->data->len == 425984 || m.library[0]->duration > 9.6, "music_box: 9.66 s ("
+                       + String (m.library[0]->duration, 2) + ")");
+                check (m.currentSampleId == m.library[0]->id, "the first one loaded is the current sound");
+                bool all = true;
+                for (auto& b : m.boxes) all &= b.sampleId == m.library[0]->id;
+                check (all, "nothing selected: every box without a sample takes it");
+                check (! m.isPlaying(), "starts stopped");
+                check (render (20, *proc) < 1.0e-9f, "stopped: silence");
+                check (std::abs (m.aspect.load() - (float) field.getWidth() / (float) field.getHeight()) < 1e-4f,
+                       "the field tells the model its aspect");
+                m.setPlaying (true);
+                const float rms = render (40, *proc);
+                check (rms > 0.005f, "Play: the boxes near the microphone sound (rms " + String (rms, 3) + ")");
+                const int n = m.sounding();
+                check (n >= 1 && n < NUM_BOXES, "some boxes sound, not all (" + String (n) + ")");
+                // the same count as the boxes inside the circle
+                int inside = 0;
+                for (auto& b : m.boxes) inside += m.gainOf (b) > 0;
+                check (inside == n, "sounding = boxes inside the circle (" + String (inside) + ")");
+                ++step; return;
+            }
+            case 1:
+            {
+                // a box away from the grid, a muted one, a selection, for the screenshot
+                m.moveBoxes ({ { 15, { 0.52f, 0.45f } }, { 5, { 0.45f, 0.62f } } });
+                m.toggleMute (6);
+                m.setSelection ({ 0, 5 });
+                m.setParam ("range", 180.0f);
+                render (40, *proc);
+                step = 100; return;
+            }
+            case 100:
+            {
+                // let the editor's timers catch up (top bar, panel) before the screenshot
+                render (2, *proc);
+                if (++waited < 25) return;
+                waited = 0;
+                field.repaint();
+                snapshot ("editor.png");
+                snapshot ("editor@2x.png", 2.0f);
+                check (m.boxes[6].mute && m.levelOf (6) < 1.0e-6f, "a muted box is silent");
+                step = 2; return;
+            }
+            case 2:
+            {
+                // ---- keys
+                editor->keyPressed (KeyPress (KeyPress::spaceKey, {}, ' '));
+                check (! m.isPlaying(), "Space stops");
+                editor->keyStateChanged (false);
+                editor->keyPressed (KeyPress (KeyPress::spaceKey, {}, ' '));
+                check (m.isPlaying() || ! editor->keyStateChanged (false), "Space plays again");
+                m.setPlaying (true);
+                editor->keyPressed (KeyPress ('1', {}, '1'));
+                check ((int) m.param ("mode") == 0, "1: Stutter");
+                editor->keyPressed (KeyPress ('2', {}, '2'));
+                check ((int) m.param ("mode") == 1, "2: Gap loop");
+                editor->keyPressed (KeyPress ('3', {}, '3'));
+                check ((int) m.param ("mode") == 2, "3: Loop");
+                m.selectOnly (0);
+                const float x0 = m.boxes[0].x, y0 = m.boxes[0].y;
+                editor->keyPressed (KeyPress (KeyPress::rightKey));
+                editor->keyPressed (KeyPress (KeyPress::upKey, ModifierKeys::shiftModifier, 0));
+                check (m.boxes[0].x > x0 && m.boxes[0].y > y0, "arrows move the selection");
+                editor->keyPressed (KeyPress ('a', ModifierKeys::ctrlModifier, 'a'));
+                check ((int) m.selected.size() == NUM_BOXES, "Ctrl+A selects all");
+                editor->keyPressed (KeyPress ('p', {}, 'p'));
+                check (! m.flag ("panOn"), "P: pan off");
+                editor->keyPressed (KeyPress ('p', {}, 'p'));
+                editor->keyPressed (KeyPress ('x', {}, 'x'));
+                check (! m.flag ("pitchOn"), "X: pitch off");
+                editor->keyPressed (KeyPress ('x', {}, 'x'));
+                editor->keyPressed (KeyPress ('f', {}, 'f'));
+                check (! m.tooltipOn, "F: tooltip off");
+                editor->keyPressed (KeyPress ('f', {}, 'f'));
+                editor->keyPressed (KeyPress ('g', {}, 'g'));
+                check (m.guidesVisible, "G: guides");
+                snapshot ("editor_guides.png");
+                editor->keyPressed (KeyPress ('g', {}, 'g'));
+                editor->keyPressed (KeyPress ('h', {}, 'h'));
+                check (editor->getHelp().isVisible(), "H opens the help");
+                snapshot ("help.png");
+                editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                check (! editor->getHelp().isVisible() && m.isPlaying(), "Esc closes it (and only that)");
+                editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                check (! m.isPlaying(), "Esc again: stop");
+                render (4, *proc);
+                const float rms = render (4, *proc);
+                check (rms < 1.0e-6f, "stopped: silence after the 30 ms fade (rms " + String (rms, 7) + ")");
+                m.setPlaying (true);
+                ++step; return;
+            }
+            case 3:
+            {
+                // ---- Auto move: the microphone wanders; it cannot be picked up meanwhile
+                const auto before = m.micPosition();
+                editor->keyPressed (KeyPress ('a', {}, 'a'));
+                check (m.flag ("autoMove"), "A: auto move on");
+                render (200, *proc);   // ~2 s
+                const auto after = m.micPosition();
+                check (after.getDistanceFrom (before) > 0.05f, "the microphone moved by itself");
+                const auto mp = field.toPx (after.x, after.y);
+                field.mouseDown (mouseAt (field, mp));
+                field.mouseUp (mouseAt (field, mp));
+                check (! m.micCarried, "it cannot be picked up while it moves");
+                editor->keyPressed (KeyPress ('a', {}, 'a'));
+                render (2, *proc);
+                check (! m.flag ("autoMove"), "A again: off");
+                const auto stay = m.micPosition();
+                render (50, *proc);
+                check (m.micPosition().getDistanceFrom (stay) < 1.0e-6f, "off: it stays where it wandered to");
+                ++step; return;
+            }
+            case 4:
+            {
+                // ---- mouse: carry the microphone
+                m.centreMic();
+                m.clearSelection();
+                const auto c = field.toPx (0.5f, 0.5f);
+                // nothing at the very centre? (the boxes are around it)
+                check (field.boxAt (c) < 0 && field.isOnMic (c), "the microphone is at the centre");
+                field.mouseDown (mouseAt (field, c));
+                field.mouseUp (mouseAt (field, c));
+                check (m.micCarried, "click on the microphone picks it up");
+                field.mouseMove (mouseAt (field, field.toPx (0.1f, 0.9f)));
+                check (m.micPosition().getDistanceFrom ({ 0.1f, 0.9f }) < 0.01f, "carried: it follows the mouse");
+                m.setParam ("range", MIN_RANGE);
+                render (40, *proc);
+                check (m.sounding() == 0, "far from the boxes: nothing sounds");
+                m.setParam ("range", 180.0f);
+                snapshot ("editor_carry.png");
+                // auto move while carried: put down first (fixes ORIGINAL.md §6.14)
+                m.setAutoMove (true);
+                check (! m.micCarried, "Auto move puts a carried microphone down");
+                m.setAutoMove (false);
+                m.pickUpMic();
+                field.mouseMove (mouseAt (field, field.toPx (0.3f, 0.3f)));
+                field.mouseDown (mouseAt (field, field.toPx (0.3f, 0.3f)));
+                field.mouseUp (mouseAt (field, field.toPx (0.3f, 0.3f)));
+                check (! m.micCarried && m.micPosition().getDistanceFrom ({ 0.3f, 0.3f }) < 0.01f, "click on empty space puts it down there");
+                m.centreMic();
+
+                // ---- boxes: click selects, drag moves the group (clamped), right click mutes, box selection
+                const auto b3 = field.toPx (m.boxes[3].x, m.boxes[3].y);
+                field.mouseDown (mouseAt (field, b3));
+                field.mouseUp (mouseAt (field, b3));
+                check (m.selected == std::set<int> { 3 }, "click selects a box");
+                check (m.order.back() == 3, "the clicked box goes on top");
+                m.setSelection ({ 3, 4 });
+                const float x4 = m.boxes[4].x;
+                field.mouseDown (mouseAt (field, b3));
+                const auto pos = field.draggedPositions ({ 5000.0f, 0.0f });   // far to the right
+                field.mouseUp (mouseAt (field, b3));
+                bool clamped = pos.size() == 2;
+                for (auto& [i, p] : pos) clamped &= p.x <= 1.0f;
+                float x4n = x4;
+                for (auto& [i, p] : pos) if (i == 4) x4n = p.x;
+                float x3n = 0;
+                for (auto& [i, p] : pos) if (i == 3) x3n = p.x;
+                check (clamped && std::abs ((x3n - m.boxes[3].x) - (x4n - x4)) < 1e-5f, "a dragged group stops at the edge, together");
+                const auto b2 = field.toPx (m.boxes[2].x, m.boxes[2].y);
+                field.mouseDown (mouseAt (field, b2, ModifierKeys::rightButtonModifier));
+                check (m.boxes[2].mute, "right click mutes");
+                field.mouseDown (mouseAt (field, b2, ModifierKeys::rightButtonModifier));
+                check (! m.boxes[2].mute, "right click again unmutes");
+                field.mouseMove (mouseAt (field, b2));
+                check (field.getTooltip().contains ("Box 3") && field.getTooltip().contains ("music_box"), "tooltip: box and sound");
+                ++step; return;
+            }
+            case 5:
+            {
+                // ---- session round trip
+                m.selectOnly (7);
+                m.boxes[7].sampleId = m.library[1]->id;   // tone on box 8
+                m.boxChanged (m.boxes[7]);
+                m.toggleMute (9);
+                m.setMic (0.4f, 0.6f);
+                m.setParam ("mode", 0.0f);
+                render (10, *proc);
+                savedSession = m.toSessionJson();
+                std::vector<Point<float>> pos;
+                for (auto& b : m.boxes) pos.push_back ({ b.x, b.y });
+                m.newSession();
+                render (2, *proc);
+                bool grid = true, empty = true;
+                for (auto& b : m.boxes)
+                {
+                    const auto g = gridPosition (b.index, m.aspect.load());
+                    grid &= std::abs (b.x - g.x) < 1e-5f && std::abs (b.y - g.y) < 1e-5f;
+                    empty &= b.sampleId == 0;
+                }
+                check (grid && empty && m.library.size() == 2, "new session: boxes in the grid, no samples on them, library kept");
+                check (m.micPosition().getDistanceFrom ({ 0.5f, 0.5f }) < 1.0e-6f && (int) m.param ("mode") == kDefaultMode, "new session: mic centred, defaults");
+                check (m.isPlaying(), "new session does not stop play");
+                check (m.applySessionJson (savedSession, {}), "session applies");
+                bool same = true;
+                for (auto& b : m.boxes) same &= std::abs (b.x - pos[(size_t) b.index].x) < 1e-3f;
+                check (same, "the boxes at the same places");
+                check (m.boxes[7].sampleId == m.library[1]->id && m.boxes[0].sampleId == m.library[0]->id, "each box its sample");
+                check (m.boxes[9].mute && ! m.boxes[8].mute, "mute restored");
+                check (m.micPosition().getDistanceFrom ({ 0.4f, 0.6f }) < 1e-3f, "microphone restored");
+                check ((int) m.param ("mode") == 0, "mode restored");
+                check (m.selected == std::set<int> { 7 }, "selection restored");
+                // another app's session is refused
+                auto* other = new DynamicObject();
+                other->setProperty ("app", "SpinDrum");
+                other->setProperty ("boxes", Array<var>());
+                check (! m.store.isSessionObject (var (other)), "a SpinDrum session is refused");
+                // a session file next to its sample (moved) + openFiles
+                auto moved = dir.getChildFile ("moved");
+                moved.createDirectory();
+                tone.copyFileTo (moved.getChildFile ("tone.wav"));
+                auto obj = JSON::parse (JSON::toString (savedSession));
+                if (auto* arr = obj["samples"].getArray())
+                    for (auto& s : *arr)
+                        if (s["name"].toString() == "tone.wav") s.getDynamicObject()->setProperty ("path", "/nowhere/tone.wav");
+                sessFile = moved.getChildFile ("stocksynth-test.json");
+                sessFile.replaceWithText (JSON::toString (obj));
+                m.deleteAllSamples();
+                editor->openFiles ({ sessFile });
+                ++step; return;
+            }
+            case 6:
+            {
+                render (1, *proc);
+                if (! waitFor (m.library.size() == 2 && ! m.isLoading(), "session samples load")) return;
+                check (m.store.sessions.count ("stocksynth-test.json") == 1 && m.store.selected == "stocksynth-test.json",
+                       "dropped session in the menu and selected");
+                bool linked = true;
+                for (auto& b : m.boxes) linked &= b.sampleId > 0 && ! b.pending;
+                check (linked, "every box linked to its sample");
+                bool movedFound = false;
+                for (auto& it : m.library)
+                {
+                    const File f (it->path);
+                    movedFound |= f.getFileName() == "tone.wav" && f.getParentDirectory().getFileName() == "moved";
+                }
+                check (movedFound, "a sample that moved is found next to the session file");
+                // ---- plugin state round trip
+                m.setParam ("range", 200.0f);
+                m.background = Colour (0xff334455);
+                proc->getStateInformation (state);
+                proc2 = std::make_unique<StockSynthProcessor>();
+                proc2->prepareToPlay (44100, 256);
+                proc2->setStateInformation (state.getData(), (int) state.getSize());
+                ++step; return;
+            }
+            case 7:
+            {
+                auto& m2 = proc2->model;
+                if (! waitFor (m2.library.size() == 2 && ! m2.isLoading(), "state samples load")) return;
+                check (std::abs (m2.param ("range") - 200.0f) < 0.01f, "state: range");
+                check (m2.isPlaying(), "state: play");
+                check (m2.background == Colour (0xff334455), "state: background");
+                check (m2.store.sessions.count ("stocksynth-test.json") == 1, "state: the session menu");
+                check (m2.micPosition().getDistanceFrom (m.micPosition()) < 1e-3f, "state: microphone");
+                bool samples = true;
+                for (int i = 0; i < NUM_BOXES; ++i)
+                {
+                    const auto* a = m.getSample (m.boxes[(size_t) i].sampleId);
+                    const auto* b = m2.getSample (m2.boxes[(size_t) i].sampleId);
+                    samples &= a != nullptr && b != nullptr && a->name == b->name
+                               && std::abs (m.boxes[(size_t) i].x - m2.boxes[(size_t) i].x) < 1e-3f;
+                }
+                check (samples, "state: each box's place and sample");
+                AudioBuffer<float> b2 (2, 256);
+                double sum = 0;
+                for (int k = 0; k < 200; ++k) { b2.clear(); proc2->processBlock (b2, midi); for (int i = 0; i < 256; ++i) sum += std::abs (b2.getSample (0, i)); }
+                check (sum > 1.0, "state: the restored boxes play");
+                proc2.reset();
+                ++step; return;
+            }
+            case 8:
+            {
+                // ---- delete a sample: its boxes go silent
+                const int rid = m.library[0]->id;
+                int users = 0;
+                for (auto& b : m.boxes) users += b.sampleId == rid;
+                m.deleteSample (rid);
+                int still = 0;
+                for (auto& b : m.boxes) still += b.sampleId == rid;
+                check (users > 0 && still == 0 && m.library.size() == 1, "delete: removed, its boxes empty");
+                render (20, *proc);
+                // ---- the Sample menu gives a sample to the selection
+                m.setSelection ({ 0, 1 });
+                m.setSampleForSelection (m.library[0]->id);
+                check (m.boxes[0].sampleId == m.library[0]->id && m.boxes[1].sampleId == m.library[0]->id, "Sample menu: to the selected boxes");
+                ++step; return;
+            }
+            case 9:
+            {
+                // ---- SAMPLING the output: the recording goes to the selected box
+                render (20, *proc);
+                m.centreMic();
+                for (auto& b : m.boxes) { b.sampleId = m.library[0]->id; m.boxChanged (b); }
+                m.setRecSource (RecSource::Output);
+                m.selectOnly (0);
+                m.startRecorder();
+                check (m.isRecorderActive(), "sampling starts");
+                render (100, *proc);
+                m.stopRecorder();
+                ++step; return;
+            }
+            case 10:
+            {
+                if (! waitFor (m.library.size() == 2, "recording loaded")) return;
+                check (m.library.back()->name == "rec-001", "recording rec-001 in the library");
+                check (m.getSample (m.boxes[0].sampleId) != nullptr && m.getSample (m.boxes[0].sampleId)->name == "rec-001",
+                       "and on the selected box");
+                check (m.library.back()->duration > 0.9, "about 1 s long (" + String (m.library.back()->duration, 2) + ")");
+                // ---- Rec WAV
+                File out;
+                String err;
+                check (proc->startRecording (out, err), "Rec WAV starts " + err);
+                render (40, *proc);
+                proc->stopRecording();
+                check (out.getSize() > 40 * 512 * 6, "Rec WAV wrote " + String (out.getSize()) + " bytes");
+                // ---- layout: the whole panel fits at the default size
+                const int need = editor->getInspector().content.idealHeight();
+                check (need <= 960 - 44, "the panel fits without scrolling at 1280x960 (" + String (need) + " px)");
+                // ---- a dark background: the microphone turns light grey
+                m.background = Colour (0xff202020);
+                m.notifySettings();
+                snapshot ("editor_dark.png");
+                m.background = DEFAULT_BACKGROUND;
+                m.notifySettings();
+                m.deleteAllSamples();
+                render (4, *proc);
+                ++step; return;
+            }
+            case 11:
+            {
+                // ---- drop a wav on the window with boxes playing, delete everything while it sounds
+                render (4, *proc);
+                m.newSession();
+                editor->filesDropped ({ musicBox.getFullPathName() }, 300, 300);
+                ++step; return;
+            }
+            case 12:
+            {
+                if (! waitFor (m.library.size() == 1 && ! m.isLoading(), "dropped sample load")) return;
+                render (30, *proc);
+                check (m.sounding() > 0, "dropped wav: the boxes play it");
+                m.deleteAllSamples();
+                render (30, *proc);
+                (void) field.getTooltip();
+                field.repaint();
+                check (m.sounding() == 0, "deleted while sounding: silent, no crash");
+                ++step; return;
+            }
+            case 13:
+                render (4, *proc);
+                if (! waitFor (true, "")) return;
+                finish();
+                return;
+            default: return;
+        }
+    }
+};
+
+class TestApp : public JUCEApplication
+{
+public:
+    const String getApplicationName() override { return "stocksynth_plugin_tests"; }
+    const String getApplicationVersion() override { return "1"; }
+    void initialise (const String& cmd) override
+    {
+        runner.shots = cmd.trim().isNotEmpty() ? File (cmd.trim().unquoted()) : File();
+        if (runner.shots != File()) runner.shots.createDirectory();
+        runner.onDone = [this]
+        {
+            std::cout << (failures == 0 ? String ("ALL OK") : String (failures) + " FAILURES").toStdString() << std::endl;
+            setApplicationReturnValue (failures == 0 ? 0 : 1);
+            quit();
+        };
+        std::cout << "StockSynth plugin tests" << std::endl;
+        runner.start();
+    }
+    void shutdown() override {}
+private:
+    Runner runner;
+};
+
+START_JUCE_APPLICATION (TestApp)

@@ -1,0 +1,204 @@
+// StockSynth — right panel in cards: BOXES, MICROPHONE, SOUND, SAMPLING, SETTINGS & SESSIONS (docs/DESIGN.md §5).
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <JuceHeader.h>
+#include "../Model.h"
+#include "../ixi/look/IxiUiKit.h"
+#include "../ixi/session/SessionRow.h"
+
+namespace stocksynth
+{
+
+/** The shared look + a two-value slider (pitch range). */
+class StockSynthLookAndFeel : public ixi::ui::IxiLookAndFeel
+{
+public:
+    void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos,
+                           juce::Slider::SliderStyle, juce::Slider&) override;
+};
+
+/** N equal segments, one selected (the Mode: Stutter / Gap loop / Loop); the look of ixi::ui::SegmentedToggle. */
+class ChoiceToggle : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    ChoiceToggle (juce::StringArray labelsToUse, juce::Colour selectedColour)
+        : labels (std::move (labelsToUse)), col (selectedColour)
+    {
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    }
+    void setSelected (int i) { if (i != selected) { selected = i; repaint(); } }
+    int getSelected() const { return selected; }
+    std::function<void (int)> onChange;
+
+    void paint (juce::Graphics& g) override
+    {
+        using namespace ixi::ui;
+        auto r = getLocalBounds().toFloat().reduced (0.5f);
+        g.setColour (slate100); g.fillRoundedRectangle (r, 3.0f);
+        g.setColour (slate200); g.drawRoundedRectangle (r, 3.0f, 1.0f);
+        g.setFont (mono (10.0f));
+        for (int i = 0; i < labels.size(); ++i)
+        {
+            const auto seg = segment (i).toFloat();
+            if (i == selected) { g.setColour (col); g.fillRoundedRectangle (seg, 2.0f); }
+            g.setColour (i == selected ? juce::Colours::white : muted);
+            g.drawText (labels[i], seg, juce::Justification::centred, false);
+        }
+    }
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        for (int i = 0; i < labels.size(); ++i)
+            if (segment (i).contains (e.getPosition()) && i != selected)
+            {
+                selected = i;
+                repaint();
+                if (onChange) onChange (i);
+            }
+    }
+    juce::Rectangle<int> segment (int i) const
+    {
+        auto r = getLocalBounds().reduced (2);
+        const int n = std::max (1, labels.size());
+        const int x0 = r.getX() + r.getWidth() * i / n, x1 = r.getX() + r.getWidth() * (i + 1) / n;
+        return r.withX (x0).withWidth (x1 - x0);
+    }
+
+private:
+    juce::StringArray labels;
+    juce::Colour col;
+    int selected = 0;
+};
+
+/** SAMPLING card meter: the chosen source (one bar if mono) with the Start at level (from Lauki). */
+class RecMeter : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    void update (float peakL, float peakR, bool stereo, float thresholdDb, double dtSec);
+    void paint (juce::Graphics&) override;
+private:
+    struct Ch { float disp = -90, hold = -90; double holdUntil = 0; };
+    Ch chans[2];
+    bool stereo = true;
+    float threshold = -61;
+    juce::String lastKey;
+    float xOf (float db) const;
+};
+
+class InspectorContent : public juce::Component, private Model::Listener
+{
+public:
+    InspectorContent (Model&, juce::AudioProcessorValueTreeState&);
+    ~InspectorContent() override;
+    void tick();                       // ~15 Hz
+    void syncFromModel();
+    void syncParams();
+    int idealHeight() const { return contentHeight; }
+    std::function<void()> onToggleGuides, onLoadSamples, onSaveSession, onImportSession;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+
+    // for the tests
+    ixi::SessionRow sessionRow { "StockSynth" };
+    juce::ComboBox sampleBox;
+    ChoiceToggle modeSeg { { "Stutter", "Gap loop", "Loop" }, ixi::ui::slate800 };
+
+private:
+    void boxesChanged() override { syncFromModel(); }
+    void selectionChanged() override { syncFromModel(); }
+    void libraryChanged() override { rebuildSampleList(); syncFromModel(); }
+    void settingsChanged() override { syncFromModel(); syncParams(); }
+    void sessionsChanged() override { rebuildSessions(); }
+    void recorderChanged() override { syncRecorder(); }
+
+    void rebuildSampleList();
+    void rebuildSessions();
+    void syncRecorder();
+    void setParam (const char* id, float v) { model.setParam (id, v); }
+
+    Model& model;
+    juce::AudioProcessorValueTreeState& apvts;
+    bool updating = false;
+
+    using Btn = ixi::ui::StyledButton;
+    using Txt = ixi::ui::TextItem;
+    struct ToggleRow
+    {
+        Txt name { ixi::ui::sans (11.0f), ixi::ui::slate700 };
+        ixi::ui::SegmentedToggle seg;
+        explicit ToggleRow (juce::Colour c) : seg ("OFF", "ON", c) {}
+    };
+
+    // BOXES
+    ixi::ui::Heading boxesHead { "Boxes" };
+    ixi::ui::Badge boxesBadge;
+    Btn selectAllBtn { "Select all", Btn::normal(), 11.0f }, selectNoneBtn { "Select none", Btn::normal(), 11.0f };
+    Txt sampleLbl;
+    Btn loadBtn { "Load Sample(s)", Btn::dark(), 11.0f };
+    ixi::ui::ConfirmButton deleteSampleBtn { "delete", Btn::danger(), 10.0f }, deleteAllBtn { "delete all", Btn::danger(), 10.0f };
+    ToggleRow muteRow { juce::Colour (0xffbe123c) };
+
+    // MICROPHONE
+    ixi::ui::Heading micHead { "Microphone" };
+    ixi::ui::Badge micBadge;
+    Txt rangeLbl, rangeVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    juce::Slider rangeSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+    ToggleRow autoRow { juce::Colour (0xff2563eb) };
+    Btn centreBtn { "Centre", Btn::normal(), 11.0f }, pickBtn { "Pick up", Btn::normal(), 11.0f };
+
+    // SOUND
+    ixi::ui::Heading soundHead { "Sound" };
+    Txt modeLbl, modeHelp { ixi::ui::sans (10.0f), ixi::ui::muted };
+    Txt pitchLbl, pitchVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight }, pitchScale;
+    juce::Slider pitchRange { juce::Slider::TwoValueHorizontal, juce::Slider::NoTextBox };
+    Txt gridLbl;
+    juce::ComboBox gridBox, scaleBox;
+    ToggleRow pitchRow { juce::Colour (0xff059669) }, panRow { juce::Colour (0xff059669) };
+
+    // SAMPLING
+    ixi::ui::Heading samplingHead { "Sampling" };
+    ixi::ui::Badge recBadge;
+    RecMeter recMeter;
+    Txt recSourceLbl, recStartLbl, recStartVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    juce::ComboBox recSourceBox;
+    juce::Slider recThreshold { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+    Btn recBtn { {}, Btn::danger(), 12.0f };
+    double lastRecTick = 0;
+    bool recBlink = false;
+
+    // SETTINGS & SESSIONS
+    ixi::ui::Heading settingsHead { "Settings & Sessions" };
+    Txt bgLbl, bgHex { ixi::ui::mono (9.0f), ixi::ui::slate400 };
+    Btn bgBtn { {}, Btn::normal(), 10.0f }, guidesBtn { "Show Guides (G)", Btn::normal(), 11.0f };
+    ToggleRow infoRow { juce::Colour (0xff2563eb) };
+
+    std::vector<juce::Rectangle<int>> cards;
+    std::vector<std::pair<int, int>> separators;   // card index, y
+    int contentHeight = 900;
+    bool shownAuto = false, shownCarried = false;
+};
+
+class InspectorComponent : public juce::Component
+{
+public:
+    InspectorComponent (Model& m, juce::AudioProcessorValueTreeState& a) : content (m, a)
+    {
+        viewport.setViewedComponent (&content, false);
+        viewport.setScrollBarsShown (true, false);
+        viewport.setScrollBarThickness (8);
+        addAndMakeVisible (viewport);
+    }
+    void paint (juce::Graphics& g) override { g.fillAll (ixi::ui::panel); }
+    void resized() override
+    {
+        viewport.setBounds (getLocalBounds());
+        content.setSize (getWidth() - (getHeight() < content.idealHeight() ? 8 : 0), content.idealHeight());
+    }
+    InspectorContent content;
+private:
+    juce::Viewport viewport;
+};
+
+} // namespace stocksynth

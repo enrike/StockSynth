@@ -1,0 +1,224 @@
+// StockSynth — AudioProcessor. SPDX-License-Identifier: GPL-3.0-or-later
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+using namespace juce;
+
+// Audio input only for the SAMPLING card (never sent to the output). The Standalone opens the sound card's
+// inputs; in a plugin the input bus starts disabled and the host enables it when it can feed an instrument.
+// The AU (an instrument, aumu) gets no input: auval and most AU hosts expect none. Same as Lauki.
+AudioProcessor::BusesProperties StockSynthProcessor::makeBuses()
+{
+    auto buses = BusesProperties().withOutput ("Output", AudioChannelSet::stereo(), true);
+    const auto wrapper = PluginHostType::getPluginLoadedAs();
+    if (wrapper == AudioProcessor::wrapperType_AudioUnit) return buses;
+    return buses.withInput ("Input", AudioChannelSet::stereo(), wrapper == AudioProcessor::wrapperType_Standalone);
+}
+
+StockSynthProcessor::StockSynthProcessor()
+    : AudioProcessor (makeBuses()),
+      apvts (*this, nullptr, "PARAMS", stocksynth::createParameterLayout())
+{
+    pPlay = apvts.getRawParameterValue ("play");
+    pMaster = apvts.getRawParameterValue ("masterVolume");
+    pRange = apvts.getRawParameterValue ("range");
+    pMode = apvts.getRawParameterValue ("mode");
+    pAutoMove = apvts.getRawParameterValue ("autoMove");
+    pPitchMin = apvts.getRawParameterValue ("pitchMin");
+    pPitchMax = apvts.getRawParameterValue ("pitchMax");
+    pPitchGrid = apvts.getRawParameterValue ("pitchGrid");
+    pScale = apvts.getRawParameterValue ("scale");
+    pPitchOn = apvts.getRawParameterValue ("pitchOn");
+    pPanOn = apvts.getRawParameterValue ("panOn");
+    writerThread.startThread();
+    if (auto* mm = MessageManager::getInstanceWithoutCreating(); mm != nullptr && mm->isThisTheMessageThread())
+        refreshStateCache();
+    else
+        triggerAsyncUpdate();
+    startTimer (1000);
+}
+
+StockSynthProcessor::~StockSynthProcessor()
+{
+    destructionLock = ixi::TimedMessageLock::ifNeeded();
+    stopTimer();
+    cancelPendingUpdate();
+    stopRecording();
+    writerThread.stopThread (2000);
+}
+
+void StockSynthProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    currentSampleRate = sampleRate;
+    monoScratch.setSize (2, std::max (1, samplesPerBlock) * 2, false, true, false);
+    engine.prepare (sampleRate);
+    model.recorder.prepare (sampleRate, samplesPerBlock);
+}
+
+bool StockSynthProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto out = layouts.getMainOutputChannelSet();
+    const auto in = layouts.getMainInputChannelSet();
+    return (out == AudioChannelSet::stereo() || out == AudioChannelSet::mono())
+        && (in.isDisabled() || in == AudioChannelSet::stereo() || in == AudioChannelSet::mono());
+}
+
+void StockSynthProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
+{
+    ScopedNoDenormals noDenormals;
+    const int n = buffer.getNumSamples();
+    model.recorder.captureInput (buffer, getTotalNumInputChannels(), n);   // the input is never sent to the output
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch) buffer.clear (ch, 0, n);
+    midi.clear();
+
+    stocksynth::Params p;
+    p.masterDb = pMaster->load (std::memory_order_relaxed);
+    p.pitchMin = pPitchMin->load (std::memory_order_relaxed);
+    p.pitchMax = std::max (pPitchMax->load (std::memory_order_relaxed), p.pitchMin + 1.0f);
+    p.pitchGrid = stocksynth::pitchGridFromIndex ((int) std::lround (pPitchGrid->load (std::memory_order_relaxed)));
+    p.scale = stocksynth::clampScale ((int) std::lround (pScale->load (std::memory_order_relaxed)));
+    p.pitchOn = pPitchOn->load (std::memory_order_relaxed) >= 0.5f;
+    p.panOn = pPanOn->load (std::memory_order_relaxed) >= 0.5f;
+    p.play = pPlay->load (std::memory_order_relaxed) >= 0.5f;
+    p.range = pRange->load (std::memory_order_relaxed);
+    p.mode = (stocksynth::Mode) juce::jlimit (0, stocksynth::kNumModes - 1, (int) std::lround (pMode->load (std::memory_order_relaxed)));
+    p.autoMove = pAutoMove->load (std::memory_order_relaxed) >= 0.5f;
+    p.aspect = model.aspect.load (std::memory_order_relaxed);
+
+    float* L = buffer.getWritePointer (0);
+    float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
+    if (R != nullptr)
+        engine.process (L, R, n, p);
+    else
+    {
+        if (monoScratch.getNumSamples() < n) { buffer.clear(); return; }   // bigger block than announced: no allocation here
+        float* sL = monoScratch.getWritePointer (0);
+        float* sR = monoScratch.getWritePointer (1);
+        engine.process (sL, sR, n, p);
+        for (int i = 0; i < n; ++i) L[i] = 0.5f * (sL[i] + sR[i]);
+    }
+    model.recorder.process (L, R, n);
+
+    if (recording.load (std::memory_order_relaxed))
+    {
+        const SpinLock::ScopedTryLockType lock (writerLock);
+        if (lock.isLocked() && threadedWriter != nullptr)
+        {
+            const float* chans[2] = { L, R != nullptr ? R : L };
+            if (threadedWriter->write (chans, n)) recordedSamples.fetch_add (n, std::memory_order_relaxed);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Rec WAV
+bool StockSynthProcessor::startRecording (File& fileOut, String& error)
+{
+    stopRecording();
+    auto dir = recordDir != File() ? recordDir : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("StockSynth");
+    if (! dir.createDirectory()) { error = "Cannot create " + dir.getFullPathName(); return false; }
+    fileOut = dir.getChildFile ("stocksynth_" + Time::getCurrentTime().formatted ("%Y_%m_%d_%H_%M_%S") + ".wav").getNonexistentSibling();
+    std::unique_ptr<OutputStream> stream = std::make_unique<FileOutputStream> (fileOut);
+    if (static_cast<FileOutputStream*> (stream.get())->failedToOpen()) { error = "Cannot write " + fileOut.getFullPathName(); return false; }
+    WavAudioFormat wav;
+    auto writer = wav.createWriterFor (stream, AudioFormatWriterOptions {}
+                                                   .withSampleRate (currentSampleRate)
+                                                   .withNumChannels (2)
+                                                   .withBitsPerSample (24));
+    if (writer == nullptr) { error = "Cannot create the WAV writer"; return false; }
+    auto tw = std::make_unique<AudioFormatWriter::ThreadedWriter> (writer.release(), writerThread, 65536);
+    {
+        const SpinLock::ScopedLockType lock (writerLock);
+        threadedWriter = std::move (tw);
+    }
+    recordedSamples = 0;
+    recording = true;
+    return true;
+}
+
+void StockSynthProcessor::stopRecording()
+{
+    recording = false;
+    std::unique_ptr<AudioFormatWriter::ThreadedWriter> old;
+    {
+        const SpinLock::ScopedLockType lock (writerLock);
+        old = std::move (threadedWriter);
+    }
+    old.reset();   // flushes and closes the file
+}
+
+double StockSynthProcessor::recordingSeconds() const { return (double) recordedSamples.load() / currentSampleRate; }
+
+// ---------------------------------------------------------------- state (ixi-juce-guide §6, TimedMessageLock.h)
+void StockSynthProcessor::writeState (MemoryBlock& destData)
+{
+    ValueTree root ("STOCKSYNTHSTATE");
+    root.setProperty ("version", 1, nullptr);
+    root.appendChild (apvts.copyState(), nullptr);
+    root.appendChild (model.toValueTree(), nullptr);
+    if (auto xml = root.createXml()) copyXmlToBinary (*xml, destData);
+}
+
+void StockSynthProcessor::readState (const void* data, int sizeInBytes)
+{
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr) return;
+    auto root = ValueTree::fromXml (*xml);
+    if (! root.hasType ("STOCKSYNTHSTATE")) return;
+    auto params = root.getChildWithName (apvts.state.getType());
+    if (params.isValid()) apvts.replaceState (params);
+    auto m = root.getChildWithName ("MODEL");
+    if (m.isValid()) model.fromValueTree (m);
+}
+
+void StockSynthProcessor::refreshStateCache()
+{
+    MemoryBlock mb;
+    writeState (mb);
+    const ScopedLock sl (stateCacheLock);
+    stateCache = std::move (mb);
+}
+
+void StockSynthProcessor::getStateInformation (MemoryBlock& destData)
+{
+    const auto mm = ixi::TimedMessageLock::ifNeeded();
+    if (mm == nullptr || mm->isLocked())
+    {
+        {
+            const ScopedLock sl (stateCacheLock);
+            if (hasPendingState) { destData = pendingState; return; }
+        }
+        writeState (destData);
+        return;
+    }
+    const ScopedLock sl (stateCacheLock);
+    destData = hasPendingState ? pendingState : stateCache;
+}
+
+void StockSynthProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    const auto mm = ixi::TimedMessageLock::ifNeeded();
+    if (mm == nullptr || mm->isLocked())
+    {
+        { const ScopedLock sl (stateCacheLock); hasPendingState = false; pendingState.reset(); }
+        readState (data, sizeInBytes);
+        refreshStateCache();
+        return;
+    }
+    { const ScopedLock sl (stateCacheLock); pendingState.replaceAll (data, (size_t) sizeInBytes); hasPendingState = true; }
+    triggerAsyncUpdate();
+}
+
+void StockSynthProcessor::handleAsyncUpdate()
+{
+    MemoryBlock mb;
+    {
+        const ScopedLock sl (stateCacheLock);
+        if (hasPendingState) { mb = std::move (pendingState); pendingState.reset(); hasPendingState = false; }
+    }
+    if (mb.getSize() > 0) readState (mb.getData(), (int) mb.getSize());
+    refreshStateCache();
+}
+
+AudioProcessorEditor* StockSynthProcessor::createEditor() { return new StockSynthEditor (*this); }
+
+AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new StockSynthProcessor(); }
