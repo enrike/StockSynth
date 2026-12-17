@@ -1,5 +1,6 @@
-// StockSynth — top bar (template from Lauki): title, version, the ixi logo (the site link), hints, Play / Stop (as Slicer), master box
-// (sounding boxes, L/R meters, Vol), Rec WAV, Help, Hide Panel. SPDX-License-Identifier: GPL-3.0-or-later
+// StockSynth — top bar (ixi guide §3): title, version, the ixi logo (the site link), hints, Play / Stop (shared icons),
+// master box (sounding boxes, L/R meters, Vol), Rec WAV, Help, Hide Panel (icon + text).
+// SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
 #include <JuceHeader.h>
