@@ -757,7 +757,7 @@ void Model::applySettingsJson (const var& g)
     int mode = kDefaultMode;
     for (int i = 0; i < kNumModes; ++i) if (g["mode"].toString() == kModeIds[i]) mode = i;
     setParam ("mode", (float) mode);
-    int lo = (int) std::lround (num (g["pitchMin"], -36, 36, -24)), hi = (int) std::lround (num (g["pitchMax"], -36, 36, 24));
+    int lo = (int) std::lround (num (g["pitchMin"], -36, 36, -12)), hi = (int) std::lround (num (g["pitchMax"], -36, 36, 12));
     if (lo >= hi) { lo = -24; hi = 24; }
     setParam ("pitchMin", (float) lo);
     setParam ("pitchMax", (float) hi);

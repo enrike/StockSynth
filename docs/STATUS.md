@@ -26,6 +26,13 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   from the Circles session, owner asked for it): selected boxes keep their grey border and get a separate frame
   (blue `#2563eb` 1 px, 3 px outside, white 1 px line inside), drawn and hit on top of the rest.
 
+- Also on `next-version`: the shared look decided by the owner (GrainBox session, guide branch `look-decisions`,
+  not on GitHub yet): SETTINGS & SESSIONS in the guide's order (Session rows, Pitch Range + Grid moved from SOUND,
+  Background | Guides, Info tooltip), Pitch Range default -12..+12 st, empty Sample menu "— Choose or import
+  audio —", no hex label next to the Background swatch (hex in its tooltip). Still to do when the guide's new
+  `IxiUiKit.h` is on GitHub: the ixi logo as the link (remove the `www.ixi-audio.net` text link in the top bar),
+  Hide Panel with `panelIcon` + text (104 px), Play / Stop with the shared `playIcon` / `stopIcon`.
+
 ## How to build and test here
 
 ```bash

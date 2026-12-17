@@ -91,10 +91,10 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
 - **Right panel cards**:
   - **BOXES**: how many are selected; Sample menu + `Load Sample(s) | delete | delete all`; Mute (selected).
   - **MICROPHONE**: Range (radius); Auto move on / off; "Centre" (put it back in the middle).
-  - **SOUND**: Mode (three-segment toggle Stutter / Gap loop / Loop); Pitch range (min / max); Grid + Scale;
-    Pitch on / off; Pan on / off.
+  - **SOUND**: Mode (three-segment toggle Stutter / Gap loop / Loop); Pitch on / off; Pan on / off.
   - **SAMPLING** (guide, R).
-  - **SETTINGS & SESSIONS** (guide): Background colour, Info tooltip on / off, Guides, then the Session rows.
+  - **SETTINGS & SESSIONS** (guide order): the Session rows; Pitch Range (min / max, default -12 to +12 st) +
+    Grid + Scale; Background (colour swatch, hex in its tooltip) | Hide Guides; Info tooltip on / off.
 - **Mouse** (original): click a box = select (Shift adds), drag = move (the group if several are selected); drag on
   empty space = box selection; right click a box = mute; click the microphone = pick it up, next click on empty
   space = put it down there.
