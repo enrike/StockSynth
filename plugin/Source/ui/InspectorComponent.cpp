@@ -245,7 +245,6 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     // ---------------- SETTINGS & SESSIONS (ixi template)
     add ({ &settingsHead });
     bgLbl.setText ("Background");
-    bgBtn.setTooltip ("Field background colour");
     bgBtn.onClick = [this]
     {
         auto cs = std::make_unique<ColourSelector> (ColourSelector::showColourspace | ColourSelector::showSliders);
@@ -340,7 +339,7 @@ void InspectorContent::syncFromModel()
     deleteAllBtn.setEnabled (! model.library.empty());
 
     bgBtn.setStyle ({ model.background, model.background.brighter (0.1f), line, slate700 });
-    bgBtn.setTooltip ("Field background colour: #" + model.background.toDisplayString (false).toLowerCase());
+    bgBtn.setTooltip ("Field colour #" + model.background.toDisplayString (false).toLowerCase() + ". Click to change it");
     guidesBtn.setButtonText (model.guidesVisible ? "Hide Guides (G)" : "Show Guides (G)");
     infoRow.seg.setState (model.tooltipOn);
 }
