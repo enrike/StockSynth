@@ -4,6 +4,7 @@
 
     Palette (Tailwind slate + a few accents), fonts (CSS px -> JUCE height), flat bordered buttons
     with named styles, the "Sure?" ConfirmButton, badges, two-segment toggles, cheap text items,
+    top-bar icons (Play, Stop, Panel), the ixi logo link,
     card painting and the LookAndFeel (combo, popup, slider, tick box, tooltip colours).
     Usage: `ixi::ui::IxiLookAndFeel lnf; setLookAndFeel (&lnf);` in the editor (and reset it
     to nullptr in the destructor), then build the UI from these components.
@@ -143,6 +144,66 @@ private:
     bool useMono;
     float radius = 4.0f;
     std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> icon;
+};
+
+//==============================================================================
+/** Top-bar icons for StyledButton::setIcon (the same in every app): Play, Stop and Hide / Show Panel.
+    The Panel button keeps its text ("Hide Panel" / "Show Panel") next to the icon. */
+inline void playIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    juce::Path p;
+    p.addTriangle (r.getX() + 2, r.getY() + 1, r.getX() + 2, r.getBottom() - 1, r.getRight() - 1, r.getCentreY());
+    g.setColour (c); g.fillPath (p);
+}
+
+inline void stopIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    g.setColour (c); g.fillRect (r.reduced (2.0f));
+}
+
+inline void panelIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    const float s = r.getWidth() / 24.0f;
+    g.setColour (c);
+    g.drawRoundedRectangle (r.getX() + 3 * s, r.getY() + 4 * s, 18 * s, 16 * s, 2 * s, 2 * s);
+    g.drawLine (r.getX() + 15 * s, r.getY() + 4 * s, r.getX() + 15 * s, r.getY() + 20 * s, 2 * s);
+}
+
+//==============================================================================
+/** The ixi logo in the top bar, 20 px high: it is the link to the site (no separate text link).
+    Pointing-hand cursor, tooltip "www.ixi-audio.net", a click opens https://www.ixi-audio.net. */
+class LogoLink : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    static constexpr int kHeight = 20;
+
+    explicit LogoLink (juce::Image logo) : image (std::move (logo))
+    {
+        setTooltip ("www.ixi-audio.net");
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        setTitle ("ixi audio website");
+    }
+
+    /** Width for kHeight, keeping the image's proportions. */
+    int idealWidth() const
+    {
+        return image.isValid() ? juce::roundToInt ((float) kHeight * (float) image.getWidth() / (float) image.getHeight()) : 0;
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        if (image.isValid())
+            g.drawImage (image, getLocalBounds().toFloat(), juce::RectanglePlacement::centred);
+    }
+
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (e.mouseWasClicked() && getLocalBounds().contains (e.getPosition()))
+            juce::URL ("https://www.ixi-audio.net").launchInDefaultBrowser();
+    }
+
+private:
+    juce::Image image;
 };
 
 //==============================================================================

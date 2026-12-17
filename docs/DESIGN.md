@@ -79,8 +79,9 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
 
 ## 5. UI
 
-- **Top bar** (template): StockSynth + v0.1.0 + site link + ixi logo; **Play / Stop** (Space, as Slicer); master
-  box (sounding-boxes badge, L/R meters, Vol); Rec WAV; Help; Hide Panel.
+- **Top bar** (template): StockSynth + version + the ixi logo as the site link (`LogoLink`, no text link);
+  **Play / Stop** (Space, as Slicer; shared `playIcon` / `stopIcon`); master box (sounding-boxes badge, L/R meters,
+  Vol); Rec WAV; Help; Hide Panel (`panelIcon` + text, 104 px).
 - **Field** (`ui/FieldComponent`): background colour (setting); optional pitch guide lines (G); the 16 boxes as
   16-unit squares, `#666666` border, filled with the colour of their height (the original's pastel hue ramp,
   stretched over the whole height, §6.3) while they sound, white and faint (17 %) when silent or muted, and
