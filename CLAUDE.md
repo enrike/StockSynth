@@ -30,7 +30,8 @@
   Release title "StockSynth vX.Y.Z"; packages `StockSynth-vX.Y.Z-<Linux|macOS|Windows>.zip`, same contents and layout
   in every ixi app (JUCE's artefact folders + LICENSE + README; install notes in the README). The UI shows "v" + that version next to the title (`<APP>_VERSION`, set
   from CMake), same in every ixi app.
-- macOS packages are unsigned until the Apple secrets exist (`docs/macos-signing.md`): say so in the Release notes.
+- macOS packages are unsigned until the Apple secrets exist (`docs/macos-signing.md`). The release job appends the
+  macOS opening notes to every Release by itself (ixi guide §8): nobody pastes them by hand.
 - These sessions cannot create tags or Releases (403), so the owner creates the tag from their computer:
   `git fetch origin && git tag vX.Y.Z origin/main && git push origin vX.Y.Z` (or on GitHub: *Releases → Draft a new
   release → new tag on `main`*; the workflow then uploads the packages to that Release with `--clobber`
