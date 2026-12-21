@@ -65,6 +65,12 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - **Esc** puts a carried microphone down and stops (Play off), as Space. Del does nothing (decision 12).
 - **Guides** start hidden (the original had none); G or the panel shows them.
 
+## Robustness (2026-12-21, from Slicer's code review)
+
+- Long files: refused over 30 minutes (as Slicer), instead of v0.1.0's silent cut at 10 minutes at 192 kHz.
+- Not applied: host gestures left open by a cancelled drag (§10): StockSynth opens and closes each gesture in the
+  same call (`Model::setParam`), so no drag keeps one open.
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

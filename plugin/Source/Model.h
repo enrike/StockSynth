@@ -44,6 +44,8 @@ juce::StringArray choiceNames (const char* paramId);
 
 // ---------------------------------------------------------------- constants
 constexpr int NUM_PEAKS = 120;
+constexpr double kMaxSampleSeconds = 30.0 * 60.0;   // longer files are refused (a damaged header can claim hours)
+constexpr int kLoadChunk = 1 << 20;                  // frames read at a time, so the loader can stop between chunks
 inline const juce::Colour DEFAULT_BACKGROUND { 0xffffffff };   // the original's white stage
 constexpr float DEFAULT_ASPECT = 4.0f / 3.0f;                  // the original's 800 x 600
 
@@ -205,7 +207,8 @@ private:
     void resetBoxes();                             // the grid, no samples, no mute
     enum class LoadKind { Restore, User, Recording };
     void loadFilesAsync (juce::Array<juce::File> files, LoadKind kind, juce::String activePath = {});
-    void onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, const juce::String& activePath);
+    void onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, const juce::String& activePath,
+                        bool someRefused = false);
     SampleItem* findSample (const SampleRef& ref);
     int relinkPending();
     void retire (std::unique_ptr<SampleItem> item);

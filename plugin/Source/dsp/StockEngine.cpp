@@ -347,6 +347,7 @@ void StockEngine::process (float* outL, float* outR, int n, const Params& p) noe
     if (n <= 0) return;
 
     const float target = dbToGain (std::clamp (p.masterDb, MIN_DB, MAX_DB));
+    if (std::abs (target - mGain) >= 1.0e-6f) masterSettled = false;
     float pkL = 0, pkR = 0;
     for (int k = 0; k < n; ++k)
     {
@@ -363,7 +364,11 @@ void StockEngine::process (float* outL, float* outR, int n, const Params& p) noe
         float l = 0, r = 0;
         for (auto& v : voice)
             if (v.on) renderSample (v, p, l, r);
-        mGain += kMaster * (target - mGain);
+        if (! masterSettled)   // smooth only while the master moves, then hold it exactly
+        {
+            mGain += kMaster * (target - mGain);
+            if (std::abs (target - mGain) < 1.0e-6f) { mGain = target; masterSettled = true; }
+        }
         l *= mGain; r *= mGain;
         outL[k] = l; outR[k] = r;
         pkL = std::max (pkL, std::abs (l));

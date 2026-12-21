@@ -33,6 +33,15 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   (copied from ixi-juce-guide main): the ixi logo is the site link (`LogoLink`, the text link removed), Hide Panel
   with `panelIcon` + text (104 px), Play / Stop with the shared `playIcon` / `stopIcon`.
 
+- Also on `next-version`: the fixes of Slicer's code review (Slicer v0.4.1, ixi guide §6), owner's OK: host bypass
+  = silence (`processBlockBypassed`); output channels from the output bus (mono out + stereo in: the downmix on
+  channel 0); Rec WAV counts its frames and deletes a file with none ("Nothing was recorded."); sample loading
+  refuses files over 30 minutes (toast), catches `std::bad_alloc`, reads in 1M-frame chunks and stops when the
+  processor goes away; `SampleRecorder::process` returns before `prepare()`; master gain smoothed only while it
+  moves; `IxiUiKit.h` from the guide again (buttons repaint only on a real change). Tests: a Robustness part in
+  `plugin_tests` (Rec WAV format and frames, 0 frames, bypass, mono out, a file over 30 min, recorder before
+  prepare). `scripts/asan-build.sh` (guide template) added.
+
 ## How to build and test here
 
 ```bash
@@ -46,5 +55,5 @@ A fresh session needs `apt install` of the JUCE Linux packages (README) plus `li
 
 ## Pending
 
-- The owner tries v0.1.0 (Linux Standalone build on push of `first-version`, after "sube").
-- Bring the notes of DECISIONS "Notes for the guide" to ixi-juce-guide.
+- v0.1.0's Release notes are empty: the owner adds the macOS (unsigned) text of guide §8 on the web.
+- The owner tries `next-version`; merge and a next release (version bump in CMakeLists.txt first) when asked.
