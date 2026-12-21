@@ -66,6 +66,8 @@ MIDI needed): press Play in its window (or automate its Play parameter).
   as failing validation): remove the download quarantine once, in Terminal, then rescan the plugins (in Logic:
   *Plug-in Manager → Reset & Rescan Selection*):
   `xattr -dr com.apple.quarantine /Applications/StockSynth.app ~/Library/Audio/Plug-Ins/VST3/StockSynth.vst3 ~/Library/Audio/Plug-Ins/Components/StockSynth.component ~/Library/Audio/Plug-Ins/LV2/StockSynth.lv2`
+  On macOS 15 (Sequoia) and later, right-click → Open is no longer enough for the app: try to open it once, then
+  go to *System Settings → Privacy & Security* and click *Open Anyway* (or use the command above).
 
 ## Building
 
