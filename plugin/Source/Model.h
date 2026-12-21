@@ -30,8 +30,8 @@ inline constexpr ParamDef PARAMS[] = {
     { "masterVolume", "Master Volume",   -60.0f, 6.0f,   0.0f,   0.1f, "dB",  ParamDef::Float },
     { "range",        "Range",           MIN_RANGE, MAX_RANGE, DEFAULT_RANGE, 1.0f, "", ParamDef::Float },
     { "mode",         "Mode",            0.0f,   (float) (kNumModes - 1), (float) kDefaultMode, 1.0f, "", ParamDef::Choice },
-    { "pitchMin",     "Pitch Range Min", -36.0f, 36.0f,  -24.0f, 1.0f, "st",  ParamDef::Int },
-    { "pitchMax",     "Pitch Range Max", -36.0f, 36.0f,  24.0f,  1.0f, "st",  ParamDef::Int },
+    { "pitchMin",     "Pitch Range Min", -36.0f, 36.0f,  -12.0f, 1.0f, "st",  ParamDef::Int },
+    { "pitchMax",     "Pitch Range Max", -36.0f, 36.0f,  12.0f,  1.0f, "st",  ParamDef::Int },
     { "pitchGrid",    "Pitch Grid",      0.0f,   (float) (kNumPitchGrids - 1), 0.0f, 1.0f, "", ParamDef::Choice },
     { "scale",        "Scale",           0.0f,   (float) (kNumScales - 1), (float) kDefaultScale, 1.0f, "", ParamDef::Choice },
     { "pitchOn",      "Pitch",           0.0f,   1.0f,   1.0f,   1.0f, "",    ParamDef::Bool },
@@ -44,6 +44,8 @@ juce::StringArray choiceNames (const char* paramId);
 
 // ---------------------------------------------------------------- constants
 constexpr int NUM_PEAKS = 120;
+constexpr double kMaxSampleSeconds = 30.0 * 60.0;   // longer files are refused (a damaged header can claim hours)
+constexpr int kLoadChunk = 1 << 20;                  // frames read at a time, so the loader can stop between chunks
 inline const juce::Colour DEFAULT_BACKGROUND { 0xffffffff };   // the original's white stage
 constexpr float DEFAULT_ASPECT = 4.0f / 3.0f;                  // the original's 800 x 600
 
@@ -205,7 +207,8 @@ private:
     void resetBoxes();                             // the grid, no samples, no mute
     enum class LoadKind { Restore, User, Recording };
     void loadFilesAsync (juce::Array<juce::File> files, LoadKind kind, juce::String activePath = {});
-    void onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, const juce::String& activePath);
+    void onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, const juce::String& activePath,
+                        bool someRefused = false);
     SampleItem* findSample (const SampleRef& ref);
     int relinkPending();
     void retire (std::unique_ptr<SampleItem> item);

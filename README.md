@@ -16,7 +16,7 @@ app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
 ### How it works
 
 - **Boxes.** 16 boxes, each with a sample. Left / right is the stereo pan, bottom / top the pitch (within the
-  Pitch Range, −24…+24 semitones by default); the pitch follows a box while you drag it. Click selects, drag moves
+  Pitch Range, −12…+12 semitones by default); the pitch follows a box while you drag it. Click selects, drag moves
   (the selected boxes move together), right-click mutes.
 - **Microphone.** The cross with its circle. Click it to pick it up: it follows the mouse and the boxes listen
   there; click on empty space to put it down. The boxes inside the circle sound, at full volume in the centre and

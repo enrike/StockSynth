@@ -19,7 +19,8 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
   pitch Grid (Off / Cents / Scale / Harmonic + Scale menu, as SpinDrum, Slicer and Lauki) instead of "Microtones".
 - **(8) Per-box settings**: as the original: a box only has its sound (and mute); no per-box volume or region.
 - **(9) Look**: 16 px squares filled with the colour of their height (the original's pastel hue ramp, now over the
-  whole field) while they sound, faint when silent, red border when selected; the microphone as a cross with its
+  whole field) while they sound, faint when silent, selected boxes framed
+  apart (blue `#2563eb` + white line, 3 px outside; ixi guide §3, replaces the original's red border); the microphone as a cross with its
   circle; background colour as a setting.
 - **(10) Snapshots**: no "sets"; sessions as in the guide (as SpinDrum).
 - **(11) On / off**: as Slicer: a **Play / Stop** button in the top bar and **Space**; it starts stopped.
@@ -63,6 +64,12 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
   two-segment `SegmentedToggle`). Note for the guide: a multi-segment toggle could join `IxiUiKit.h`.
 - **Esc** puts a carried microphone down and stops (Play off), as Space. Del does nothing (decision 12).
 - **Guides** start hidden (the original had none); G or the panel shows them.
+
+## Robustness (2026-12-21, from Slicer's code review)
+
+- Long files: refused over 30 minutes (as Slicer), instead of v0.1.0's silent cut at 10 minutes at 192 kHz.
+- Not applied: host gestures left open by a cancelled drag (§10): StockSynth opens and closes each gesture in the
+  same call (`Model::setParam`), so no drag keeps one open.
 
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 

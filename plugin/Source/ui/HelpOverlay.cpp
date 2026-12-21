@@ -7,7 +7,7 @@ using namespace juce;
 using namespace ixi::ui;
 
 const char* const HELP_TEXT = R"(THE IDEA
-StockSynth is a field of 16 sound boxes and a microphone. Every box plays a sample; the microphone listens to the boxes inside its circle, louder the nearer they are to its centre, and does not hear the ones outside. Move the microphone, move the boxes, or let the microphone wander by itself (Auto move): the music is what the microphone hears. Where a box is sets how it sounds: bottom <-> top = pitch (from the minimum to the maximum of the Pitch Range, -24 to +24 semitones by default), left <-> right = stereo pan.
+StockSynth is a field of 16 sound boxes and a microphone. Every box plays a sample; the microphone listens to the boxes inside its circle, louder the nearer they are to its centre, and does not hear the ones outside. Move the microphone, move the boxes, or let the microphone wander by itself (Auto move): the music is what the microphone hears. Where a box is sets how it sounds: bottom <-> top = pitch (from the minimum to the maximum of the Pitch Range, -12 to +12 semitones by default), left <-> right = stereo pan.
 
 GET STARTED
 - Load a sample: Load Sample(s) in the BOXES card, or drop audio files on the window. With no box selected, every box without a sample takes it; with boxes selected, they take it.
@@ -28,8 +28,7 @@ MICROPHONE
 
 SOUND
 - Mode, for every box (keys 1, 2, 3): Stutter restarts the sample 15 times a second (a buzz of its first moments); Gap loop plays the whole sample, a short gap, and again; Loop loops the whole sample without a gap.
-- The pitch follows a box while you move it. Pitch Range sets the pitch at the bottom and top of the field (-36 to +36 st; double-click: +/-24). Pitch (X) off: every sample plays as it is.
-- Grid sets what a dragged box sticks to (pitch only): Off = free, Cents = the cent marks on the left, Scale = the notes of the chosen scale, Harmonic = the harmonic series of the lowest pitch of the range. With Scale and Harmonic every box also plays on the grid wherever it is (the scale's root is each sample's own pitch).
+- The pitch follows a box while you move it (Pitch Range and Grid are in SETTINGS & SESSIONS). Pitch (X) off: every sample plays as it is.
 - Pan (P) off: every box in the centre.
 
 SAMPLING
@@ -39,6 +38,8 @@ SAMPLING
 - Sample (or R) starts, and again stops. Each recording is saved at once as Music/StockSynth/recordings/rec-001.wav, rec-002.wav... (32-bit float), added to the library and given to the selected boxes (or to the boxes without a sample). Recordings stop by themselves after 1 minute.
 
 SETTINGS & SESSIONS, TOP BAR
+- Pitch Range sets the pitch at the bottom and top of the field (-36 to +36 st; double-click: +/-12).
+- Grid sets what a dragged box sticks to (pitch only): Off = free, Cents = the cent marks on the left, Scale = the notes of the chosen scale, Harmonic = the harmonic series of the lowest pitch of the range. With Scale and Harmonic every box also plays on the grid wherever it is (the scale's root is each sample's own pitch).
 - Background changes the field colour (the microphone turns light grey on dark colours); Guides (G) shows or hides the pitch lines and the pan centre; Info tooltip (F).
 - Session: Save writes everything to a .json file (stocksynth-<sample>-<date>.json): the settings, the 16 boxes, the microphone and the list of samples. The audio itself is not copied: samples are found by their path or, if they moved, next to the .json file; missing ones are listed and link automatically once you load them.
 - Saved and imported sessions go to the menu (kept when you close StockSynth). Pick one to load it; pick the current one again to go back to how it was saved. Switching sessions never starts or stops Play. Import accepts several files (also dropped .json files): the first one is loaded. Sessions of other apps are refused. The x removes the selected session from the menu (the file stays).

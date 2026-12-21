@@ -10,7 +10,7 @@ using namespace ixi::ui;
 static constexpr float MIC_UNITS = 15.0f;       // the cross (original: 15 x 15 px)
 static constexpr float FAINT = 0.17f;           // silent / muted boxes (original: blend 17)
 static const Colour BORDER { 0xff666666 };      // box border (original)
-static const Colour SELECTED { 0xffe11d1d };    // selected box border (original: red)
+static const Colour SELECTION { 0xff2563eb };   // selection mark (ixi guide §3), separate from the border
 
 FieldComponent::FieldComponent (Model& m) : model (m)
 {
@@ -42,12 +42,15 @@ Point<float> FieldComponent::toNorm (Point<float> px) const
 int FieldComponent::boxAt (Point<float> px) const
 {
     const float half = boxPx() * 0.5f + 2.0f;   // a little margin: the boxes are small
-    for (auto it = model.order.rbegin(); it != model.order.rend(); ++it)
-    {
-        const auto& b = model.boxes[(size_t) *it];
-        const auto c = toPx (b.x, b.y);
-        if (std::abs (px.x - c.x) <= half && std::abs (px.y - c.y) <= half) return b.index;
-    }
+    // the selected boxes are drawn on top, so they are hit first
+    for (const bool selectedPass : { true, false })
+        for (auto it = model.order.rbegin(); it != model.order.rend(); ++it)
+        {
+            const auto& b = model.boxes[(size_t) *it];
+            if ((model.selected.count (b.index) > 0) != selectedPass) continue;
+            const auto c = toPx (b.x, b.y);
+            if (std::abs (px.x - c.x) <= half && std::abs (px.y - c.y) <= half) return b.index;
+        }
     return -1;
 }
 
@@ -182,14 +185,21 @@ void FieldComponent::paintBox (Graphics& g, const Box& b)
     const float alpha = sounding ? jlimit (FAINT, 1.0f, FAINT + level * 1.5f) : FAINT;
     g.setColour ((sounding ? heightColour (b.y) : Colours::white).withAlpha (alpha));
     g.fillRect (r);
-    const bool sel = model.selected.count (b.index) > 0;
-    g.setColour ((sel ? SELECTED : BORDER).withAlpha (sel ? 1.0f : std::max (alpha, 0.45f)));
-    g.drawRect (r, sel ? 2.0f : 1.0f);
+    g.setColour (BORDER.withAlpha (std::max (alpha, 0.45f)));
+    g.drawRect (r, 1.0f);
     if (b.mute)
     {
         // a muted box: a small diagonal, so it reads as muted and not only as far away
         g.setColour (BORDER.withAlpha (0.6f));
         g.drawLine (r.getX() + 2, r.getBottom() - 2, r.getRight() - 2, r.getY() + 2, 1.0f);
+    }
+    if (model.selected.count (b.index) > 0)
+    {
+        // selection: a separate frame 3 px outside the box, white line just inside it (ixi guide §3)
+        g.setColour (SELECTION);
+        g.drawRect (r.expanded (3.0f), 1.0f);
+        g.setColour (Colours::white);
+        g.drawRect (r.expanded (2.0f), 1.0f);
     }
 }
 
@@ -217,7 +227,10 @@ void FieldComponent::paintMic (Graphics& g)
 void FieldComponent::paint (Graphics& g)
 {
     paintGuides (g);
-    for (int i : model.order) paintBox (g, model.boxes[(size_t) i]);
+    // the selected boxes on top of the rest (ixi guide §3)
+    for (const bool selectedPass : { false, true })
+        for (int i : model.order)
+            if ((model.selected.count (i) > 0) == selectedPass) paintBox (g, model.boxes[(size_t) i]);
     paintMic (g);
     if (drag == Drag::Box && ! box.isEmpty())
     {

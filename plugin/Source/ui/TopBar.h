@@ -1,5 +1,6 @@
-// StockSynth — top bar (template from Lauki): title, version, site, logo, hints, Play / Stop (as Slicer), master box
-// (sounding boxes, L/R meters, Vol), Rec WAV, Help, Hide Panel. SPDX-License-Identifier: GPL-3.0-or-later
+// StockSynth — top bar (ixi guide §3): title, version, the ixi logo (the site link), hints, Play / Stop (shared icons),
+// master box (sounding boxes, L/R meters, Vol), Rec WAV, Help, Hide Panel (icon + text).
+// SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
 #include <JuceHeader.h>
@@ -42,7 +43,7 @@ private:
     void updatePlay();
 
     StockSynthProcessor& proc;
-    juce::HyperlinkButton site { "www.ixi-audio.net", juce::URL ("https://www.ixi-audio.net") };
+    ixi::ui::LogoLink logo;
     ixi::ui::Badge voicesBadge;
     VuMeter vu;
     ixi::ui::StyledButton playBtn { "Play", ixi::ui::StyledButton::play() };
@@ -59,8 +60,7 @@ private:
     juce::File lastRecFile;
     double lastTick = 0;
     bool recBlink = false, wasRecording = false;
-    juce::Rectangle<int> masterBox, hintsArea, logoArea;
-    juce::Image ixiLogo;
+    juce::Rectangle<int> masterBox, hintsArea;
     juce::String shownL, shownR;
 };
 

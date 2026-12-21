@@ -41,7 +41,9 @@ static MouseEvent mouseAt (Component& c, Point<float> p, ModifierKeys mods = {})
 struct Runner : private Timer
 {
     File dir, shots, musicBox, tone, sessFile;
-    std::unique_ptr<StockSynthProcessor> proc, proc2;
+    std::unique_ptr<StockSynthProcessor> proc, proc2, proc3;
+    File longFile;
+    size_t libBefore = 0;
     std::unique_ptr<StockSynthEditor> editor;
     AudioBuffer<float> buf { 2, 512 };
     MidiBuffer midi;
@@ -445,8 +447,18 @@ struct Runner : private Timer
                 String err;
                 check (proc->startRecording (out, err), "Rec WAV starts " + err);
                 render (40, *proc);
-                proc->stopRecording();
-                check (out.getSize() > 40 * 512 * 6, "Rec WAV wrote " + String (out.getSize()) + " bytes");
+                check (proc->stopRecording(), "Rec WAV stop: something recorded");
+                {
+                    std::unique_ptr<AudioFormatReader> rd (WavAudioFormat().createReaderFor (out.createInputStream().release(), true));
+                    check (rd != nullptr && rd->numChannels == 2 && rd->bitsPerSample == 24,
+                           "Rec WAV: 24-bit stereo");
+                    check (rd != nullptr && rd->lengthInSamples == 40 * 512 && proc->recordedFrames() == 40 * 512,
+                           "Rec WAV: every frame written (" + String (proc->recordedFrames()) + ")");
+                }
+                // nothing processed between start and stop (engine suspended): no file, "Nothing was recorded."
+                File empty;
+                check (proc->startRecording (empty, err), "Rec WAV starts again");
+                check (! proc->stopRecording() && ! empty.existsAsFile(), "Rec WAV with 0 frames: the file is deleted");
                 // ---- layout: the whole panel fits at the default size
                 const int need = editor->getInspector().content.idealHeight();
                 check (need <= 960 - 44, "the panel fits without scrolling at 1280x960 (" + String (need) + " px)");
@@ -481,6 +493,63 @@ struct Runner : private Timer
                 ++step; return;
             }
             case 13:
+            {
+                // ---- Robustness (Slicer's code review, ixi guide §6)
+                // host bypass = silence, also with an input on the buffer
+                for (int c = 0; c < buf.getNumChannels(); ++c)
+                    for (int i = 0; i < buf.getNumSamples(); ++i) buf.setSample (c, i, 0.5f);
+                proc->processBlockBypassed (buf, midi);
+                check (buf.getMagnitude (0, buf.getNumSamples()) < 1.0e-9f, "bypass: silence (the input is not passed on)");
+                // the SAMPLING recorder before prepare(): returns at once
+                {
+                    SampleRecorder r;
+                    std::vector<float> x (256, 0.1f);
+                    r.process (x.data(), x.data(), 256);
+                    check (true, "SampleRecorder::process before prepare returns");
+                }
+                // mono output with a stereo input: channel 0 gets the downmix
+                proc3 = std::make_unique<StockSynthProcessor>();
+                AudioProcessor::BusesLayout lay;
+                lay.inputBuses.add (AudioChannelSet::stereo());
+                lay.outputBuses.add (AudioChannelSet::mono());
+                check (proc3->setBusesLayout (lay), "stereo in, mono out accepted");
+                proc3->prepareToPlay (48000, 512);
+                proc3->model.selectOnly (0);
+                proc3->model.importAudioFiles ({ tone });
+                // a file claiming more than 30 minutes is refused with a toast (1 kHz, 31 min: a small file)
+                longFile = writeSine (dir, "long.wav", 1000, 31 * 60, 50, 1);
+                libBefore = m.library.size();
+                toasts.last = {};
+                m.importAudioFiles ({ longFile });
+                ++step; return;
+            }
+            case 14:
+            {
+                if (! waitFor (! m.isLoading() && ! proc3->model.isLoading() && proc3->model.library.size() == 1, "robustness loads")) return;
+                check (m.library.size() == libBefore && toasts.last.contains ("longer than 30 minutes"),
+                       "a file over 30 minutes is refused (" + toasts.last + ")");
+                auto& m3 = proc3->model;
+                m3.moveBoxes ({ { 0, { 1.0f, 0.5f } } });   // hard right: nothing on the left channel
+                m3.setMic (0.92f, 0.5f);
+                m3.setParam ("play", 1.0f);
+                AudioBuffer<float> b3 (2, 512);
+                double out0 = 0;
+                bool inputLeaked = false;
+                for (int k = 0; k < 40; ++k)
+                {
+                    for (int c = 0; c < 2; ++c)
+                        for (int i = 0; i < 512; ++i) b3.setSample (c, i, 0.25f);   // a constant input
+                    proc3->processBlock (b3, midi);
+                    if (k >= 20) out0 += b3.getRMSLevel (0, 0, 512);
+                    for (int i = 0; i < 512 && ! inputLeaked; ++i) inputLeaked = std::abs (b3.getSample (1, i) - 0.25f) < 1.0e-6f;
+                }
+                check (out0 / 20 > 1.0e-3, "mono out: a hard-right box is heard on channel 0 (rms " + String (out0 / 20, 4) + ")");
+                check (! inputLeaked, "the input is not left on the buffer");
+                proc3.reset();
+                longFile.deleteFile();
+                ++step; return;
+            }
+            case 15:
                 render (4, *proc);
                 if (! waitFor (true, "")) return;
                 finish();

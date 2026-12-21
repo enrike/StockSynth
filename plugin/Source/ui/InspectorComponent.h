@@ -170,7 +170,7 @@ private:
 
     // SETTINGS & SESSIONS
     ixi::ui::Heading settingsHead { "Settings & Sessions" };
-    Txt bgLbl, bgHex { ixi::ui::mono (9.0f), ixi::ui::slate400 };
+    Txt bgLbl;
     Btn bgBtn { {}, Btn::normal(), 10.0f }, guidesBtn { "Show Guides (G)", Btn::normal(), 11.0f };
     ToggleRow infoRow { juce::Colour (0xff2563eb) };
 

@@ -165,6 +165,7 @@ private:
 
     double sr = 44100.0;
     float kGlide = 0, kMaster = 0, mGain = 1.0f;
+    bool masterSettled = false;
     float attStep = 0, muteStep = 0, stopStep = 0, swapStep = 0;
     double endFadeN = 88, grainXfN = 132, loopXfN = 220, gapN = 1455, stutterN = 2940;
     int64_t frameCounter = 0;

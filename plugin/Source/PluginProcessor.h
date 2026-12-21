@@ -21,6 +21,10 @@ public:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
+    // Host bypass = silence. JUCE's default leaves the input channels in the buffer, so with an input bus
+    // a bypass would pass the input to the output (ixi guide §6).
+    void processBlockBypassed (juce::AudioBuffer<float>& b, juce::MidiBuffer& m) override { b.clear(); m.clear(); }
+    using AudioProcessor::processBlockBypassed;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -42,7 +46,10 @@ public:
 
     // ---- Rec WAV (top bar) ----
     bool startRecording (juce::File& fileOut, juce::String& error);
-    void stopRecording();
+    /** Stops Rec WAV. Returns false (and deletes the file) when nothing was written, e.g. with the audio
+        engine suspended. */
+    bool stopRecording();
+    juce::int64 recordedFrames() const { return recordedSamples.load(); }
     bool isRecording() const { return recording.load(); }
     double recordingSeconds() const;
     juce::File recordDir;                    // empty = Music/StockSynth (tests use another)
@@ -86,6 +93,7 @@ private:
     juce::SpinLock writerLock;
     std::atomic<bool> recording { false };
     std::atomic<juce::int64> recordedSamples { 0 };
+    juce::File recordingFile;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StockSynthProcessor)
 };

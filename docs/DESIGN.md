@@ -79,21 +79,23 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
 
 ## 5. UI
 
-- **Top bar** (template): StockSynth + v0.1.0 + site link + ixi logo; **Play / Stop** (Space, as Slicer); master
-  box (sounding-boxes badge, L/R meters, Vol); Rec WAV; Help; Hide Panel.
+- **Top bar** (template): StockSynth + version + the ixi logo as the site link (`LogoLink`, no text link);
+  **Play / Stop** (Space, as Slicer; shared `playIcon` / `stopIcon`); master box (sounding-boxes badge, L/R meters,
+  Vol); Rec WAV; Help; Hide Panel (`panelIcon` + text, 104 px).
 - **Field** (`ui/FieldComponent`): background colour (setting); optional pitch guide lines (G); the 16 boxes as
   16-unit squares, `#666666` border, filled with the colour of their height (the original's pastel hue ramp,
-  stretched over the whole height, §6.3) while they sound, white and faint (17 %) when silent or muted, red border
-  when selected; the microphone as a 15-unit cross with its circle (30 % line), black or light grey depending on
+  stretched over the whole height, §6.3) while they sound, white and faint (17 %) when silent or muted, and
+  when selected framed apart (blue `#2563eb` 1 px, 3 px outside, white 1 px line inside; ixi guide §3), drawn
+  on top; the microphone as a 15-unit cross with its circle (30 % line), black or light grey depending on
   the background; hover tooltip (sound, pitch, volume in dB, pan; F switches it off). While carried, the
   microphone follows the mouse and the pointer is a cross. Redraw 15 fps, 60 while dragging or carrying.
 - **Right panel cards**:
   - **BOXES**: how many are selected; Sample menu + `Load Sample(s) | delete | delete all`; Mute (selected).
   - **MICROPHONE**: Range (radius); Auto move on / off; "Centre" (put it back in the middle).
-  - **SOUND**: Mode (three-segment toggle Stutter / Gap loop / Loop); Pitch range (min / max); Grid + Scale;
-    Pitch on / off; Pan on / off.
+  - **SOUND**: Mode (three-segment toggle Stutter / Gap loop / Loop); Pitch on / off; Pan on / off.
   - **SAMPLING** (guide, R).
-  - **SETTINGS & SESSIONS** (guide): Background colour, Info tooltip on / off, Guides, then the Session rows.
+  - **SETTINGS & SESSIONS** (guide order): the Session rows; Pitch Range (min / max, default -12 to +12 st) +
+    Grid + Scale; Background (colour swatch, hex in its tooltip) | Hide Guides; Info tooltip on / off.
 - **Mouse** (original): click a box = select (Shift adds), drag = move (the group if several are selected); drag on
   empty space = box selection; right click a box = mute; click the microphone = pick it up, next click on empty
   space = put it down there.

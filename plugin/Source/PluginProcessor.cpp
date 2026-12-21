@@ -85,8 +85,11 @@ void StockSynthProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& 
     p.autoMove = pAutoMove->load (std::memory_order_relaxed) >= 0.5f;
     p.aspect = model.aspect.load (std::memory_order_relaxed);
 
+    // the output channels come from the output bus, not the buffer (it has max (in, out) channels): a mono
+    // output with a stereo input gets the mono downmix on channel 0, the one the host hears (ixi guide §6)
+    const int numOut = jlimit (1, 2, std::min (buffer.getNumChannels(), getTotalNumOutputChannels()));
     float* L = buffer.getWritePointer (0);
-    float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
+    float* R = numOut > 1 ? buffer.getWritePointer (1) : nullptr;
     if (R != nullptr)
         engine.process (L, R, n, p);
     else
@@ -131,19 +134,25 @@ bool StockSynthProcessor::startRecording (File& fileOut, String& error)
         threadedWriter = std::move (tw);
     }
     recordedSamples = 0;
+    recordingFile = fileOut;
     recording = true;
     return true;
 }
 
-void StockSynthProcessor::stopRecording()
+bool StockSynthProcessor::stopRecording()
 {
-    recording = false;
+    const bool wasRecording = recording.exchange (false);
     std::unique_ptr<AudioFormatWriter::ThreadedWriter> old;
     {
         const SpinLock::ScopedLockType lock (writerLock);
         old = std::move (threadedWriter);
     }
     old.reset();   // flushes and closes the file
+    if (! wasRecording) return false;
+    // count the frames: a header-only file is not "nothing" by size (JUCE's WAV header is ~100 bytes)
+    if (recordedSamples.load() > 0) return true;
+    recordingFile.deleteFile();
+    return false;
 }
 
 double StockSynthProcessor::recordingSeconds() const { return (double) recordedSamples.load() / currentSampleRate; }

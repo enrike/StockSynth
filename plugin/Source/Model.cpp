@@ -421,22 +421,44 @@ void Model::loadFilesAsync (Array<File> files, LoadKind kind, String activePath)
     loader.addJob ([weak, files, kind, fmt, activePath]
     {
         auto items = std::make_shared<std::vector<std::unique_ptr<SampleItem>>>();
+        StringArray tooLong, noMemory;
+        // the processor is going away (removeAllJobs): stop between files and chunks
+        auto exiting = [] { auto* job = ThreadPoolJob::getCurrentThreadPoolJob(); return job != nullptr && job->shouldExit(); };
         for (auto& f : files)
         {
+            if (exiting()) return;
             std::unique_ptr<AudioFormatReader> reader (fmt->createReaderFor (f));
             if (reader == nullptr || reader->lengthInSamples < 2 || reader->sampleRate <= 0) continue;
-            const int len = (int) std::min<int64> (reader->lengthInSamples, (int64) 600 * 192000);   // 10 min at most
+            // a damaged header can claim hours, and the whole file is decoded to float: refuse it (ixi guide §6)
+            if ((double) reader->lengthInSamples > kMaxSampleSeconds * reader->sampleRate)
+            {
+                tooLong.add (f.getFileName());
+                continue;
+            }
+            const int len = (int) reader->lengthInSamples;
             const int nch = std::min (2, (int) reader->numChannels);
-            AudioBuffer<float> buf (nch, len);
-            if (! reader->read (&buf, 0, len, 0, true, nch > 1)) continue;
+            auto d = std::make_unique<SampleData>();
+            d->len = len; d->sr = reader->sampleRate; d->stereo = nch > 1;
+            try
+            {
+                // an exception on the loader thread would terminate the app or the host
+                d->c0.resize ((size_t) len);
+                if (nch > 1) d->c1.resize ((size_t) len);
+            }
+            catch (const std::bad_alloc&) { noMemory.add (f.getFileName()); continue; }
+            bool ok = true;
+            for (int pos = 0; pos < len && ok; pos += kLoadChunk)   // 1M-frame chunks
+            {
+                if (exiting()) return;
+                const int m = std::min (kLoadChunk, len - pos);
+                float* dest[2] = { d->c0.data() + pos, nch > 1 ? d->c1.data() + pos : nullptr };
+                ok = reader->read (dest, nch, pos, m);
+            }
+            if (! ok) continue;
             auto item = std::make_unique<SampleItem>();
             item->name = f.getFileNameWithoutExtension();
             item->path = f.getFullPathName();
             item->duration = len / reader->sampleRate;
-            auto d = std::make_unique<SampleData>();
-            d->len = len; d->sr = reader->sampleRate; d->stereo = nch > 1;
-            d->c0.assign (buf.getReadPointer (0), buf.getReadPointer (0) + len);
-            if (nch > 1) d->c1.assign (buf.getReadPointer (1), buf.getReadPointer (1) + len);
             const int block = std::max (1, len / NUM_PEAKS);
             for (int i = 0; i < NUM_PEAKS; ++i)
             {
@@ -451,19 +473,25 @@ void Model::loadFilesAsync (Array<File> files, LoadKind kind, String activePath)
             item->data = std::move (d);
             items->push_back (std::move (item));
         }
-        MessageManager::callAsync ([weak, items, kind, activePath]
+        MessageManager::callAsync ([weak, items, kind, activePath, tooLong, noMemory]
         {
-            if (auto* m = weak.get()) m->onFilesLoaded (std::move (*items), kind, activePath);
+            auto* m = weak.get();
+            if (m == nullptr) return;
+            if (! tooLong.isEmpty())
+                m->notifyToast ("Not loaded (longer than " + String ((int) kMaxSampleSeconds / 60) + " minutes): " + tooLong.joinIntoString (", "));
+            if (! noMemory.isEmpty())
+                m->notifyToast ("Not loaded (not enough memory): " + noMemory.joinIntoString (", "));
+            m->onFilesLoaded (std::move (*items), kind, activePath, ! tooLong.isEmpty() || ! noMemory.isEmpty());
         });
     });
 }
 
-void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, const String& activePath)
+void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, const String& activePath, bool someRefused)
 {
     loadingJobs = std::max (0, loadingJobs - 1);
     if (items.empty())
     {
-        if (kind != LoadKind::Restore) notifyToast ("Could not decode any audio file.");
+        if (kind != LoadKind::Restore && ! someRefused) notifyToast ("Could not decode any audio file.");
         listeners.call ([] (Listener& l) { l.libraryChanged(); });
         return;
     }
@@ -757,7 +785,7 @@ void Model::applySettingsJson (const var& g)
     int mode = kDefaultMode;
     for (int i = 0; i < kNumModes; ++i) if (g["mode"].toString() == kModeIds[i]) mode = i;
     setParam ("mode", (float) mode);
-    int lo = (int) std::lround (num (g["pitchMin"], -36, 36, -24)), hi = (int) std::lround (num (g["pitchMax"], -36, 36, 24));
+    int lo = (int) std::lround (num (g["pitchMin"], -36, 36, -12)), hi = (int) std::lround (num (g["pitchMax"], -36, 36, 12));
     if (lo >= hi) { lo = -24; hi = 24; }
     setParam ("pitchMin", (float) lo);
     setParam ("pitchMax", (float) hi);
