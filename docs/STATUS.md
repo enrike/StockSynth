@@ -40,7 +40,9 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   processor goes away; `SampleRecorder::process` returns before `prepare()`; master gain smoothed only while it
   moves; `IxiUiKit.h` from the guide again (buttons repaint only on a real change). Tests: a Robustness part in
   `plugin_tests` (Rec WAV format and frames, 0 frames, bypass, mono out, a file over 30 min, recorder before
-  prepare). `scripts/asan-build.sh` (guide template) added.
+  prepare). `scripts/asan-build.sh` (guide template) added. ASan + UBSan (`scripts/asan-build.sh`) and TSan
+  (`scripts/tsan-build.sh . build-tsan stocksynth_plugin_tests_artefacts/RelWithDebInfo/stocksynth_plugin_tests`):
+  all tests pass, 0 reports.
 
 ## How to build and test here
 
