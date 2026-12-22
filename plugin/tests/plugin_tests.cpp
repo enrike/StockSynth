@@ -210,6 +210,22 @@ struct Runner : private Timer
                 editor->keyPressed (KeyPress ('g', {}, 'g'));
                 check (m.guidesVisible, "G: guides");
                 snapshot ("editor_guides.png");
+                // numbered pitch references in narrow ranges and other grids (ixi guide §3)
+                {
+                    auto shot = [&] (float lo, float hi, int grid, const String& name)
+                    {
+                        m.setParam ("pitchMin", lo); m.setParam ("pitchMax", hi); m.setParam ("pitchGrid", (float) grid);
+                        m.notifySettings();
+                        render (2, *proc);
+                        editor->getField().repaint();
+                        snapshot (name);
+                    };
+                    shot (4, 5, 1, "guides_4to5_cents.png");
+                    shot (1, 8, 0, "guides_1to8_off.png");
+                    shot (-12, 12, 2, "guides_12_scale.png");
+                    shot (-12, 12, 3, "guides_12_harmonic.png");
+                    shot (-12, 12, 0, "guides_12_off.png");
+                }
                 editor->keyPressed (KeyPress ('g', {}, 'g'));
                 editor->keyPressed (KeyPress ('h', {}, 'h'));
                 check (editor->getHelp().isVisible(), "H opens the help");

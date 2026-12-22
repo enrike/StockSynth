@@ -24,8 +24,13 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
 - v0.1.0 released (tag on `main`, Release with the three packages).
 - `next-version` merged into `main` (PR #2). Branch `next-version-2`: version 0.2.0 in CMakeLists.txt for the
   v0.2.0 release (owner's request); the owner tags `v0.2.0` on `main` after the merge.
-- Branch `next-version-3`: the release job appends the unsigned-macOS notes to every Release (owner's request;
+- Merged (PR #4): : the release job appends the unsigned-macOS notes to every Release (owner's request;
   also in the guide's template, branch `release-macos-notes`).
+- v0.2.0 released. Branch `next-version-4`: numbered pitch references always in view (SpinDrum session, shared
+  rule, ixi guide §3, owner's OK): at least 3 labels in any Pitch Range (`pitchLabelStepCents` in
+  `dsp/PitchGrid.h`: 12, 6, 3, 1, 0.5 or 0.1 st), a full line with Grid Off / Cents, a short tick at the left with
+  Scale / Harmonic; the harmonics' names moved to the right. To compare with the guide's `templates/snippets/PitchGrid.h`
+  once it is on GitHub.
 - Branch `next-version` (local, on `main`): the selection mark of the ixi guide (§3, branch `selection-mark` there,
   from the Circles session, owner asked for it): selected boxes keep their grey border and get a separate frame
   (blue `#2563eb` 1 px, 3 px outside, white 1 px line inside), drawn and hit on top of the rest.

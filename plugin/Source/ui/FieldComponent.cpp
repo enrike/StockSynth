@@ -139,10 +139,18 @@ void FieldComponent::paintGuides (Graphics& g)
         }
         if (p.pitchGrid == PitchGrid::Harmonic)
         {
+            // the harmonics' names on the right: the numbered pitch references take the left
             const int count = harmonicCount (lo, hi);
             for (int h = 1; h <= count; ++h)
-                hline (harmonicSemitones (lo, h), h == 1 || (h & (h - 1)) == 0 ? 0.16f : 0.08f,
-                       semitonePx * 12.0f * (float) (std::log2 (h + 1.0) - std::log2 ((double) h)) > 11.0f || (h & (h - 1)) == 0 ? "h" + String (h) : String());
+            {
+                const double st = harmonicSemitones (lo, h);
+                hline (st, h == 1 || (h & (h - 1)) == 0 ? 0.16f : 0.08f, {});
+                if (semitonePx * 12.0f * (float) (std::log2 (h + 1.0) - std::log2 ((double) h)) > 11.0f || (h & (h - 1)) == 0)
+                {
+                    gg.setColour (line.withAlpha (0.45f));
+                    gg.drawText ("h" + String (h), Rectangle<float> (W - 64, yOf (st) - 12, 60, 11), Justification::bottomRight);
+                }
+            }
         }
         else
         {
@@ -151,10 +159,25 @@ void FieldComponent::paintGuides (Graphics& g)
                 const bool octave = st % 12 == 0;
                 if (p.pitchGrid == PitchGrid::Scale && ! inScale (st, p.scale)) continue;
                 if (! octave && semitonePx < 4.0f) continue;
-                const bool edge = st <= (int) std::ceil (lo) || st >= (int) std::floor (hi);
-                const String label = octave && ! edge ? (st > 0 ? "+" : "") + String (st) + " st" : String();
-                hline ((double) st, octave ? (st == 0 ? 0.22f : 0.15f) : 0.06f, label);
+                hline ((double) st, octave ? (st == 0 ? 0.22f : 0.15f) : 0.06f, {});
             }
+        }
+        // numbered references, always at least 3 in view whatever the range (ixi guide §3): a full line with Off /
+        // Cents, a short tick at the left with Scale / Harmonic (their full lines are the grid's own notes)
+        const double margin = 16.0 / std::max (1.0e-3, (double) semitonePx);
+        const int step = pitchLabelStepCents (lo, hi, margin);
+        const bool fullLine = p.pitchGrid == PitchGrid::Off || p.pitchGrid == PitchGrid::Cents;
+        for (auto k = (long long) std::ceil ((lo + margin) * 100.0 / step); k <= (long long) std::floor ((hi - margin) * 100.0 / step); ++k)
+        {
+            const long long cents = k * step;
+            const double st = (double) cents / 100.0;
+            const float y = yOf (st);
+            gg.setColour (line.withAlpha (0.15f));
+            if (! fullLine) gg.fillRect (0.0f, std::round (y), 14.0f, 1.0f);
+            else if (cents % 1200 != 0) gg.fillRect (0.0f, std::round (y), W, 1.0f);   // octaves are drawn above
+            const String num = cents % 100 == 0 ? String (cents / 100) : String (st, 1);
+            gg.setColour (line.withAlpha (0.45f));
+            gg.drawText ((cents > 0 ? "+" : "") + num + " st", Rectangle<float> (4, y - 12, 80, 11), Justification::bottomLeft);
         }
     }
     else
