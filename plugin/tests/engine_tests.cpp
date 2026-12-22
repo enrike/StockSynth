@@ -433,6 +433,27 @@ void testMasterAndMeters()
     check (r.finite(), "no NaN / inf");
 }
 
+void testPitchLabels()
+{
+    // at least 3 numbered pitch references in any range (ixi guide §3); margin = 16 px of a 900 px field
+    auto step = [] (double lo, double hi) { return pitchLabelStepCents (lo, hi, 16.0 * (hi - lo) / 900.0); };
+    check (step (-12, 12) == 600, "pitch labels: +/-12 st -> every 6 st (-6, 0, +6)");
+    check (step (-24, 24) == 1200, "pitch labels: +/-24 st -> every octave");
+    check (step (1, 8) == 100, "pitch labels: +1 to +8 st -> every semitone");
+    check (step (4, 5) == 10, "pitch labels: +4 to +5 st -> every 10 cents");
+    check (step (-1, 1) == 50, "pitch labels: +/-1 st -> every 50 cents");
+    for (double lo = -36; lo < 36; lo += 0.5)
+        for (double w : { 1.0, 2.0, 5.0, 12.0, 24.0, 72.0 })
+        {
+            const double hi = std::min (36.0, lo + w), m = 16.0 * (hi - lo) / 900.0;
+            if (hi - lo < 1.0) continue;
+            const int st = pitchLabelStepCents (lo, hi, m);
+            const auto n = (long long) std::floor ((hi - m) * 100.0 / st) - (long long) std::ceil ((lo + m) * 100.0 / st) + 1;
+            if (n < 3) { check (false, "pitch labels: fewer than 3 in " + std::to_string (lo) + ".." + std::to_string (hi)); return; }
+        }
+    check (true, "pitch labels: 3 or more in every range");
+}
+
 void testStress()
 {
     // every box, every mode, a moving microphone, stereo samples, changing pitch range: finite and bounded
@@ -473,6 +494,7 @@ int main (int argc, char** argv)
     testRetired();
     testAutoMove();
     testMasterAndMeters();
+    testPitchLabels();
     testStress();
     std::printf ("%s: %d checks, %d failures (%.0f Hz)\n", failures ? "FAILED" : "OK", checks, failures, SR);
     return failures ? 1 : 0;

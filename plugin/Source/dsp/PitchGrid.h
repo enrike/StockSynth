@@ -95,4 +95,18 @@ inline double quantisePitch (PitchGrid grid, int scale, double st, double lo, do
     return st;
 }
 
+/** Step (in cents) of the numbered pitch references on the field (ixi guide §3): the widest of 12, 6, 3, 1,
+    0.5 semitones that leaves at least minLabels references inside [lo + margin, hi - margin], else 0.1 st.
+    margin = where a label does not fit (16 px in semitones). */
+inline int pitchLabelStepCents (double lo, double hi, double margin, int minLabels = 3)
+{
+    for (int step : { 1200, 600, 300, 100, 50 })
+    {
+        const auto first = (long long) std::ceil ((lo + margin) * 100.0 / step);
+        const auto last = (long long) std::floor ((hi - margin) * 100.0 / step);
+        if (last - first + 1 >= minLabels) return step;
+    }
+    return 10;
+}
+
 } // namespace stocksynth
