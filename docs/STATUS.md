@@ -26,7 +26,7 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   v0.2.0 release (owner's request); the owner tags `v0.2.0` on `main` after the merge.
 - Merged (PR #4): : the release job appends the unsigned-macOS notes to every Release (owner's request;
   also in the guide's template, branch `release-macos-notes`).
-- v0.2.0 released. Branch `next-version-4`: numbered pitch references always in view (SpinDrum session, shared
+- v0.2.0 released. Merged (PR #5), released as v0.2.1 (branch `next-version-5`: version 0.2.1): numbered pitch references always in view (SpinDrum session, shared
   rule, ixi guide §3, owner's OK): at least 3 labels in any Pitch Range (`pitchLabelStepCents` in
   `dsp/PitchGrid.h`: 12, 6, 3, 1, 0.5 or 0.1 st), a full line with Grid Off / Cents, a short tick at the left with
   Scale / Harmonic; the harmonics' names moved to the right. To compare with the guide's `templates/snippets/PitchGrid.h`
