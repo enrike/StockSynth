@@ -90,7 +90,7 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
   the background; hover tooltip (sound, pitch, volume in dB, pan; F switches it off). While carried, the
   microphone follows the mouse and the pointer is a cross. Redraw 15 fps, 60 while dragging or carrying.
 - **Right panel cards**:
-  - **BOXES**: what it acts on (`BOX 3`, `3 BOXES`, or `ALL BOXES` with the card amber when none or all are selected);
+  - **BOXES**: what it acts on (`BOX 3`, `3 BOXES`, or `ALL BOXES`, solid amber, when none or all are selected);
     Sample menu + `Load Sample(s) | delete | delete all`; Mute (mixed: neither side lit).
   - **MICROPHONE**: Range (radius); Auto move on / off; "Centre" (put it back in the middle).
   - **SOUND**: Mode (three-segment toggle Stutter / Gap loop / Loop); Pitch on / off; Pan on / off.

@@ -312,7 +312,6 @@ void InspectorContent::syncFromModel()
         if (boxesBadge.getWidth() != bw && boxesBadge.getRight() > 0)
             boxesBadge.setBounds (boxesBadge.getRight() - bw, boxesBadge.getY(), bw, boxesBadge.getHeight());
     }
-    if (all != shownAll) { shownAll = all; repaint(); }   // the card turns amber
     selectNoneBtn.setEnabled (nsel > 0);
     int muted = 0;
     for (int i : targets) muted += model.boxes[(size_t) i].mute ? 1 : 0;
@@ -449,16 +448,7 @@ void InspectorContent::tick()
 
 void InspectorContent::paint (Graphics& g)
 {
-    for (size_t i = 0; i < cards.size(); ++i)
-    {
-        if (i == 0 && shownAll)   // BOXES acting on every box: the whole card amber (ixi guide §3)
-        {
-            const auto r = cards[i].toFloat();
-            g.setColour (Colour (0xfffffbeb)); g.fillRoundedRectangle (r, 4.0f);
-            g.setColour (amber); g.drawRoundedRectangle (r.reduced (1.0f), 4.0f, 2.0f);
-        }
-        else paintCard (g, cards[i]);
-    }
+    for (auto& c : cards) paintCard (g, c);
     for (auto& [ci, y] : separators) if (ci < (int) cards.size()) paintSeparator (g, cards[(size_t) ci], y);
     g.setColour (muted);
     g.setFont (mono (9.0f));

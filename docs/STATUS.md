@@ -61,7 +61,7 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   and back to its bounds); plugin: the field fills the editor. Tests in `plugin_tests`.
 
 - Also on `next-version-6`: what the BOXES card acts on (Circles session, ixi guide §3, owner's OK): the selected
-  boxes or every box (`ALL BOXES`, amber card); mixed Mute; a sample with none selected goes to every box (the owner
+  boxes or every box (`ALL BOXES`, amber badge, the card stays white); mixed Mute; a sample with none selected goes to every box (the owner
   changed the old "boxes without a sample" rule).
 
 ## How to build and test here

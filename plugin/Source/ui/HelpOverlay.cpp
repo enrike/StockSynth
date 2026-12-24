@@ -18,7 +18,7 @@ BOXES
 - Click selects a box; Shift / Ctrl / Cmd + click adds or removes boxes; drag on empty space to box-select (with those keys it adds). Ctrl / Cmd + A selects all.
 - Drag a box to move it (the selected boxes move together, and stop at the edges of the field). Arrow keys move the selection (Shift: faster). With a pitch Grid, a dragged box sticks to it.
 - A box that enters the circle starts its sample from the beginning; one that leaves fades out. A sounding box is filled with the colour of its height; a silent one is white and faint. Selected boxes have a red border.
-- The BOXES card acts on the selected boxes, or on every box when none is selected: its label says which (BOX 3, 3 BOXES, ALL BOXES; the card turns amber for all of them).
+- The BOXES card acts on the selected boxes, or on every box when none is selected: its label says which (BOX 3, 3 BOXES, or ALL BOXES in amber).
 - Sample (BOXES card): picking a sample gives it to those boxes. Under it: Load Sample(s); delete (click twice) removes the sample shown from the library and the boxes that play it go silent; delete all (click twice) empties the library. The files on disk are never touched.
 - Mute (or right-click a box): the box stays silent inside the circle; muted boxes show a diagonal.
 - Hover over a box to see its sound, pitch, volume and pan (F switches this off).

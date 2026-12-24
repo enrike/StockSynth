@@ -83,7 +83,7 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 ## What the BOXES card acts on (2026-12-24)
 
 - As the guide (§3): the selected boxes, or every box when none (or all) is selected; badge `BOX n` / `n BOXES` /
-  `ALL BOXES` (solid amber, the card amber). Mute shows neither side when mixed (`MixedToggle`, a subclass of the
+  `ALL BOXES` (solid amber badge; the card stays white, guide #37). Mute shows neither side when mixed (`MixedToggle`, a subclass of the
   template's `SegmentedToggle`: note for the guide, a mixed state could join `IxiUiKit.h`). The Sample menu shows
   no sample when the boxes have different ones. delete / delete all are library actions and do not change.
 

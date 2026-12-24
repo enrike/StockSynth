@@ -239,7 +239,7 @@ private:
     std::vector<juce::Rectangle<int>> cards;
     std::vector<std::pair<int, int>> separators;   // card index, y
     int contentHeight = 900;
-    bool shownAuto = false, shownCarried = false, shownAll = false;
+    bool shownAuto = false, shownCarried = false;
 };
 
 class InspectorComponent : public juce::Component
