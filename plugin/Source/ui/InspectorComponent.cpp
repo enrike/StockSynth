@@ -242,7 +242,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     recMeter.setInterceptsMouseClicks (false, false);
     resetBtn.setTooltip ("Back to the default settings (keeps the samples and the session list)");
     resetBtn.onConfirm = [this] { model.resetToDefault(); };
-    sessionRow.setResetShown (false);
+    sessionRow.setNewSessionTooltip ("Start again: the boxes back in their grid with no sample, default settings (the samples stay in the library)");
     for (auto [f, h] : { std::pair<int, FoldHead*> { foldSampling, &samplingFold }, { foldSessions, &sessionsFold },
                          { foldSettings, &settingsFold } })
     {

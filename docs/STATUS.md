@@ -1,5 +1,7 @@
 # Status (handoff between Claude sessions)
 
+Guide: 83406f6 (ixi-juce-guide `main`; `PitchGrid.h` waits for the owner, SYNC.md row 13).
+
 Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md and docs/ORIGINAL.md.
 
 ## Where things are (2026-12-14)
