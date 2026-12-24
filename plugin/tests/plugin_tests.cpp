@@ -325,40 +325,6 @@ struct Runner : private Timer
                     m.setRecGainDb (0.0f);
                     m.setRecSource (before);
                 }
-                // ---- background image (ixi guide §3)
-                {
-                    Image big (Image::RGB, 2400, 1200, true);
-                    { Graphics gi (big); gi.fillAll (Colour (0xffff0000)); gi.setColour (Colours::blue); gi.fillRect (1200, 0, 1200, 1200); }
-                    const File png = dir.getChildFile ("score.png");
-                    { png.deleteFile(); FileOutputStream os (png); PNGImageFormat().writeImageToStream (big, os); }
-                    const File bad = dir.getChildFile ("broken.jpg");
-                    bad.replaceWithText ("not an image");
-                    check (m.loadBackgroundImage (png) && m.bgImage.isValid(), "a PNG becomes the background image");
-                    check (m.bgImage.image.getWidth() == 1600 && m.bgImage.data.length() <= 600000,
-                           "a reduced copy: 1600 px, <= 600 000 characters (" + String (m.bgImage.data.length()) + ")");
-                    check (std::abs (m.bgImage.amount - 0.35f) < 1e-6f && ! m.bgImage.crop, "Amount 35 %, Fit Stretch");
-                    check (! m.loadBackgroundImage (bad) && m.bgImage.name == "score.png", "an unreadable file: the image there stays");
-                    m.guidesVisible = false;
-                    m.setImageAmount (1.0f);
-                    auto shot = field.createComponentSnapshot (field.getLocalBounds());
-                    const auto left = shot.getPixelAt (4, field.getHeight() - 4), right = shot.getPixelAt (field.getWidth() - 4, field.getHeight() - 4);
-                    check (left.getRed() > 200 && left.getBlue() < 60 && right.getBlue() > 200 && right.getRed() < 60,
-                           "the field shows the image, stretched (left red, right blue)");
-                    m.setImageAmount (0.35f);
-                    const var sj = m.toSessionJson();
-                    check (sj["settings"]["image"]["data"].toString().startsWith ("data:image/png;base64,")
-                           || sj["settings"]["image"]["data"].toString().startsWith ("data:image/jpeg;base64,"),
-                           "the session carries a copy (data URL), not a path");
-                    m.clearBackgroundImage();
-                    m.applySessionJson (sj, {});
-                    check (m.bgImage.isValid() && m.bgImage.name == "score.png", "a session brings its image back");
-                    m.resetToDefault();
-                    check (! m.bgImage.isValid(), "reset to default removes it");
-                    m.applySessionJson (sj, {});
-                    field.repaint();
-                    snapshot ("background_image.png");
-                    imageSession = sj;
-                }
                 editor->keyPressed (KeyPress ('g', {}, 'g'));
                 editor->keyPressed (KeyPress ('h', {}, 'h'));
                 check (editor->getHelp().isVisible(), "H opens the help");
@@ -371,7 +337,77 @@ struct Runner : private Timer
                 const float rms = render (4, *proc);
                 check (rms < 1.0e-6f, "stopped: silence after the 30 ms fade (rms " + String (rms, 7) + ")");
                 m.setPlaying (true);
+                step = 200; return;
+            }
+            // ---- background image (ixi guide §3): linked like the samples, loaded in the background
+            case 200:
+            {
+                Image big (Image::RGB, 2400, 1200, true);
+                { Graphics gi (big); gi.fillAll (Colour (0xffff0000)); gi.setColour (Colours::blue); gi.fillRect (1200, 0, 1200, 1200); }
+                const File png = dir.getChildFile ("score.png");
+                { png.deleteFile(); FileOutputStream os (png); PNGImageFormat().writeImageToStream (big, os); }
+                dir.getChildFile ("broken.jpg").replaceWithText ("not an image");
+                m.loadBackgroundImage (png);
                 ++step; return;
+            }
+            case 201:
+            {
+                if (! waitFor (! m.isImageLoading(), "image load")) return;
+                check (m.bgImage.isValid() && m.bgImage.name == "score.png", "a PNG becomes the background image");
+                check (m.bgImage.image.getWidth() <= 2400 && m.bgImage.data.isEmpty(), "kept in memory, no copy of its data");
+                check (std::abs (m.bgImage.amount - 0.35f) < 1e-6f && ! m.bgImage.crop, "Amount 35 %, Fit Stretch");
+                m.loadBackgroundImage (dir.getChildFile ("broken.jpg"));
+                ++step; return;
+            }
+            case 202:
+            {
+                if (! waitFor (! m.isImageLoading(), "broken image")) return;
+                check (m.bgImage.isValid() && m.bgImage.name == "score.png", "an unreadable file: the image there stays");
+                m.guidesVisible = false;
+                m.setImageAmount (1.0f);
+                auto shot = field.createComponentSnapshot (field.getLocalBounds());
+                const auto left = shot.getPixelAt (4, field.getHeight() - 4), right = shot.getPixelAt (field.getWidth() - 4, field.getHeight() - 4);
+                check (left.getRed() > 200 && left.getBlue() < 60 && right.getBlue() > 200 && right.getRed() < 60,
+                       "the field shows the image, stretched (left red, right blue)");
+                m.setImageAmount (0.35f);
+                const var sj = m.toSessionJson();
+                const var im = sj["settings"]["image"];
+                check (im["path"].toString() == dir.getChildFile ("score.png").getFullPathName() && im["data"].isVoid()
+                       && im["fit"].toString() == "stretch", "the session links it: { path, name, amount, fit }, no data");
+                imageSession = sj;
+                // not found: the plain colour, the link stays
+                auto lost = JSON::parse (JSON::toString (sj));
+                lost["settings"]["image"].getDynamicObject()->setProperty ("path", dir.getChildFile ("gone/score-old.png").getFullPathName());
+                lost["settings"]["image"].getDynamicObject()->setProperty ("name", "score-old.png");
+                m.applySessionJson (lost, {});
+                check (! m.bgImage.isValid() && m.bgImage.name == "score-old.png"
+                       && m.toSessionJson()["settings"]["image"]["name"].toString() == "score-old.png",
+                       "not found: no image, the link stays in the session");
+                // an old session with a copy inside still opens, and keeps it
+                Image small (Image::RGB, 8, 8, true);
+                { Graphics gs (small); gs.fillAll (Colours::green); }
+                MemoryOutputStream mo;
+                PNGImageFormat().writeImageToStream (small, mo);
+                auto old = JSON::parse (JSON::toString (sj));
+                auto* oi = old["settings"]["image"].getDynamicObject();
+                oi->removeProperty ("path");
+                oi->setProperty ("name", "old.png");
+                oi->setProperty ("data", "data:image/png;base64," + Base64::toBase64 (mo.getData(), mo.getDataSize()));
+                m.applySessionJson (old, {});
+                check (m.bgImage.isValid() && m.toSessionJson()["settings"]["image"]["data"].toString().startsWith ("data:image/png"),
+                       "an old session with the image inside opens and keeps it");
+                m.resetToDefault();
+                check (! m.bgImage.hasLink(), "reset to default removes it");
+                m.applySessionJson (sj, {});
+                ++step; return;
+            }
+            case 203:
+            {
+                if (! waitFor (! m.isImageLoading() && m.bgImage.isValid(), "session image")) return;
+                check (m.bgImage.name == "score.png", "a session brings its image back");
+                field.repaint();
+                snapshot ("background_image.png");
+                step = 3; return;
             }
             case 3:
             {
@@ -530,14 +566,13 @@ struct Runner : private Timer
                     m.store.sessions["img-a.json"] = { File(), JSON::parse (JSON::toString (imageSession)) };
                     m.store.sessions["img-b.json"] = { File(), JSON::parse (JSON::toString (imageSession)) };
                 }
-                m.loadBackgroundImage (dir.getChildFile ("score.png"));
+                m.bgImage.path = dir.getChildFile ("score.png").getFullPathName();   // the link is what the state keeps
+                m.bgImage.name = "score.png";
                 proc->getStateInformation (state);
                 {
                     const auto stXml = AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
-                    const String st = stXml != nullptr ? stXml->toString() : String(), probe = imageSession["settings"]["image"]["data"].toString().substring (30, 90);
-                    int n = 0;
-                    for (int at = st.indexOf (probe); at >= 0; at = st.indexOf (at + 1, probe)) ++n;
-                    check (n == 1, "the plugin state keeps the image once (" + String (n) + ")");
+                    const String st = stXml != nullptr ? stXml->toString() : String();
+                    check (st.contains ("score.png") && ! st.contains ("data:image"), "the plugin state links the image, no data");
                 }
                 m.foldedCards = 1 | 2;
                 proc2 = std::make_unique<StockSynthProcessor>();
@@ -555,10 +590,11 @@ struct Runner : private Timer
                 check (m2.foldedCards == 4, "state: the folded cards");
                 check (std::abs (m2.recorder.gainDb[(size_t) RecSource::InputPlusOutput].load() + 4.5f) < 1e-4f, "state: SAMPLING Gain per source");
                 check (m2.store.sessions.count ("stocksynth-test.json") == 1, "state: the session menu");
-                check (m2.bgImage.isValid() && m2.bgImage.name == "score.png", "state: the background image");
+                check (m2.bgImage.name == "score.png" && m2.bgImage.path == dir.getChildFile ("score.png").getFullPathName(),
+                       "state: the background image (linked)");
                 check (m2.store.sessions.count ("img-b.json") == 1
-                       && m2.store.sessions["img-b.json"].data["settings"]["image"]["data"].toString().startsWith ("data:image/"),
-                       "state: the sessions of the list get their image back");
+                       && m2.store.sessions["img-b.json"].data["settings"]["image"]["name"].toString() == "score.png",
+                       "state: the sessions of the list keep their link");
                 check (m2.micPosition().getDistanceFrom (m.micPosition()) < 1e-3f, "state: microphone");
                 bool samples = true;
                 for (int i = 0; i < NUM_BOXES; ++i)

@@ -732,7 +732,7 @@ var Model::toSessionJson() const
     settings->setProperty ("guides", guidesVisible);
     settings->setProperty ("tooltip", tooltipOn);
     settings->setProperty ("aspect", r4 (aspect.load()));
-    if (bgImage.isValid()) settings->setProperty ("image", imageJson());
+    if (bgImage.hasLink()) settings->setProperty ("image", imageJson());
     root->setProperty ("settings", var (settings.release()));
 
     // samples: the whole library (also unused ones) + those of boxes waiting for theirs
@@ -790,71 +790,51 @@ void Model::applyLook (const var& g)
     background = hexToColour (g["background"].toString(), DEFAULT_BACKGROUND);
     guidesVisible = (bool) g["guides"];
     tooltipOn = g["tooltip"].isVoid() || (bool) g["tooltip"];
-    applyImage (g["image"]);
+    applyImage (g["image"], lookSessionFile);
 }
 
 // ---------------------------------------------------------------- background image (ixi guide §3)
 var Model::imageJson() const
 {
     auto o = std::make_unique<DynamicObject>();
+    if (bgImage.path.isNotEmpty()) o->setProperty ("path", bgImage.path);
     o->setProperty ("name", bgImage.name);
-    o->setProperty ("id", bgImage.id);
     o->setProperty ("amount", std::round (bgImage.amount * 100.0f) / 100.0f);
     o->setProperty ("fit", bgImage.crop ? "crop" : "stretch");
-    o->setProperty ("data", bgImage.data);
+    if (bgImage.data.isNotEmpty() && bgImage.path.isEmpty()) o->setProperty ("data", bgImage.data);   // an old session's copy
     return var (o.release());
 }
 
-void Model::applyImage (const var& v)
+void Model::applyImage (const var& v, const File& sessionFile)
 {
-    const String data = v["data"].toString();
-    if (! v.isObject() || data.isEmpty()) { bgImage = {}; return; }
-    const String id = v["id"].toString().isNotEmpty() ? v["id"].toString() : String::toHexString (data.hashCode64());
-    if (id != bgImage.id || ! bgImage.isValid())
+    if (! v.isObject() || (v["path"].toString().isEmpty() && v["name"].toString().isEmpty() && v["data"].toString().isEmpty()))
     {
-        auto img = imageFromDataUrl (data);
-        if (! img.isValid()) { bgImage = {}; return; }
-        bgImage.image = img;
-        bgImage.data = data;
-        bgImage.id = id;
+        bgImage = {};
+        ++imageGeneration;
+        return;
     }
-    bgImage.name = v["name"].toString();
-    bgImage.amount = jlimit (0.0f, 1.0f, v["amount"].isVoid() ? kDefaultImageAmount : (float) (double) v["amount"]);
-    bgImage.crop = v["fit"].toString() == "crop";
-}
-
-String Model::imageToDataUrl (const Image& source)
-{
-    if (! source.isValid()) return {};
-    bool transparent = false;
-    if (source.hasAlphaChannel())
+    const float amount = jlimit (0.0f, 1.0f, v["amount"].isVoid() ? kDefaultImageAmount : (float) (double) v["amount"]);
+    const bool crop = v["fit"].toString() == "crop";
+    String name;
+    const File f = ixi::SessionStore::resolveFile (v, sessionFile, name);
+    const String data = v["path"].toString().isEmpty() ? v["data"].toString() : String();
+    const bool same = bgImage.isValid() && ((f != File() && f.getFullPathName() == bgImage.path) || (data.isNotEmpty() && data == bgImage.data));
+    bgImage.amount = amount;
+    bgImage.crop = crop;
+    if (same) return;
+    bgImage.image = {};
+    bgImage.name = name;
+    bgImage.path = f != File() ? f.getFullPathName() : v["path"].toString();   // not found: the link stays
+    bgImage.data = data;
+    bgImage.id = String (++imageGeneration);
+    if (f != File()) startImageLoad (f, false);
+    else if (data.isNotEmpty())
     {
-        const Image::BitmapData bd (source, Image::BitmapData::readOnly);
-        for (int y = 0; y < source.getHeight() && ! transparent; y += 4)
-            for (int x = 0; x < source.getWidth(); x += 4)
-                if (bd.getPixelColour (x, y).getAlpha() < 250) { transparent = true; break; }
+        bgImage.image = imageFromDataUrl (data);
+        bgImage.name = name.isNotEmpty() ? name : String ("image");
     }
-    float scale = std::min (1.0f, 1600.0f / (float) std::max (source.getWidth(), source.getHeight()));
-    for (int attempt = 0; attempt < 12; ++attempt, scale *= 0.8f)
-    {
-        const int w = std::max (1, roundToInt (source.getWidth() * scale)), h = std::max (1, roundToInt (source.getHeight() * scale));
-        const Image img = (w == source.getWidth() && h == source.getHeight()) ? source
-                                                                             : source.rescaled (w, h, Graphics::highResamplingQuality);
-        MemoryOutputStream out;
-        bool ok;
-        if (transparent) { PNGImageFormat png; ok = png.writeImageToStream (img, out); }
-        else
-        {
-            JPEGImageFormat jpg;
-            jpg.setQuality (0.82f);
-            ok = jpg.writeImageToStream (img.convertedToFormat (Image::RGB), out);
-        }
-        if (! ok) return {};
-        const String url = String (transparent ? "data:image/png;base64," : "data:image/jpeg;base64,")
-                         + Base64::toBase64 (out.getData(), out.getDataSize());
-        if (url.length() <= 600000) return url;
-    }
-    return {};
+    else
+        notifyToast ("Background image not found: \"" + name + "\". The link stays in the session.");
 }
 
 Image Model::imageFromDataUrl (const String& url)
@@ -865,30 +845,57 @@ Image Model::imageFromDataUrl (const String& url)
     return ImageFileFormat::loadFrom (decoded.getData(), decoded.getDataSize());
 }
 
-bool Model::loadBackgroundImage (const File& f)
+void Model::startImageLoad (const File& f, bool fromUser)
 {
-    const Image img = f.getSize() < 200 * 1024 * 1024 ? ImageFileFormat::loadFrom (f) : Image();
-    const String url = imageToDataUrl (img);
-    const Image reduced = imageFromDataUrl (url);
-    if (! reduced.isValid())
+    // as large as the biggest display needs, no larger (guide §3)
+    int maxSide = 1600;
+    if (MessageManager::getInstanceWithoutCreating() != nullptr)
+        for (auto& d : Desktop::getInstance().getDisplays().displays)
+            maxSide = std::max (maxSide, roundToInt (std::max (d.logicalBounds.getWidth(), d.logicalBounds.getHeight()) * d.scale));
+    const int gen = ++imageGeneration;
+    ++imageLoads;
+    std::weak_ptr<int> alive = lifeToken;
+    loader.addJob ([this, f, fromUser, gen, maxSide, alive]
     {
-        notifyToast ("Could not read the image \"" + f.getFileName() + "\" (PNG or JPG).");
-        return false;
-    }
-    const bool had = bgImage.isValid();
-    bgImage.image = reduced;
-    bgImage.data = url;
-    bgImage.id = String::toHexString (url.hashCode64());
-    bgImage.name = f.getFileName();
-    if (! had) { bgImage.amount = kDefaultImageAmount; bgImage.crop = false; }
-    notifySettings();
-    notifyToast ("Background image \"" + f.getFileName() + "\": only seen, it does not change the sound.");
-    return true;
+        Image img = f.getSize() < 200 * 1024 * 1024 ? ImageFileFormat::loadFrom (f) : Image();
+        if (img.isValid() && std::max (img.getWidth(), img.getHeight()) > maxSide)
+        {
+            const double k = maxSide / (double) std::max (img.getWidth(), img.getHeight());
+            img = img.rescaled (std::max (1, roundToInt (img.getWidth() * k)), std::max (1, roundToInt (img.getHeight() * k)),
+                                Graphics::highResamplingQuality);
+        }
+        MessageManager::callAsync ([this, f, fromUser, gen, img, alive]
+        {
+            if (alive.expired()) return;
+            --imageLoads;
+            if (gen != imageGeneration) return;   // another image came meanwhile
+            if (! img.isValid())
+            {
+                notifyToast ("Could not read the image \"" + f.getFileName() + "\" (PNG or JPG).");
+                if (fromUser) return;   // the image there was stays
+            }
+            if (fromUser && ! bgImage.hasLink()) { bgImage.amount = kDefaultImageAmount; bgImage.crop = false; }
+            bgImage.image = img;
+            bgImage.path = f.getFullPathName();
+            bgImage.name = f.getFileName();
+            bgImage.data = {};
+            bgImage.id = String (gen);
+            notifySettings();
+            if (fromUser && img.isValid())
+                notifyToast ("Background image \"" + f.getFileName() + "\": only seen, it does not change the sound.");
+        });
+    });
+}
+
+void Model::loadBackgroundImage (const File& f)
+{
+    startImageLoad (f, true);
 }
 
 void Model::clearBackgroundImage()
 {
     bgImage = {};
+    ++imageGeneration;
     notifySettings();
 }
 
@@ -931,6 +938,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     if (! data.isObject()) return false;
     if (data["app"].isString() && ! data["app"].toString().equalsIgnoreCase (SESSION_APP_ID)) return false;
     if (! data["boxes"].isArray()) return false;
+    lookSessionFile = sessionFile;   // the background image is found like the samples
     if (restoringState) applyLook (data["settings"]);   // the parameters come from the APVTS part of the plugin state
     else applySettingsJson (data["settings"]);
 
@@ -1054,6 +1062,7 @@ void Model::newSession()
     setMic (0.5f, 0.5f);
     background = DEFAULT_BACKGROUND;
     bgImage = {};
+    ++imageGeneration;
     guidesVisible = false;
     tooltipOn = true;
     {
@@ -1077,6 +1086,7 @@ void Model::resetToDefault()
     if (wasAuto) setAutoMove (false);
     background = DEFAULT_BACKGROUND;
     bgImage = {};
+    ++imageGeneration;
     guidesVisible = false;
     tooltipOn = true;
     notifySettings();

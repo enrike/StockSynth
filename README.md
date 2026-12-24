@@ -28,7 +28,7 @@ app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
 - **Pitch Grid.** Off, Cents, Scale or Harmonic, as in Slicer, Lauki and SpinDrum: a dragged box sticks to the
   grid, and with Scale or Harmonic every box plays on it wherever it is.
 - **Background image** (SETTINGS, or drop a PNG / JPG on the window): a score, a graphic score, a map or a photo
-  behind the field to play over. It is only seen; Amount and Fit (Stretch / Crop) set how. Sessions keep a copy.
+  behind the field to play over. It is only seen; Amount and Fit (Stretch / Crop) set how. Sessions link it, like the samples.
 - **Sessions** store the 16 boxes, the microphone, the settings and the list of samples; you can switch between
   them while playing.
 - **Sampling** records an audio input, StockSynth's own output or both into a new sample (up to 1 minute), which

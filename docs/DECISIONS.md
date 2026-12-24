@@ -111,7 +111,10 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - Sliders pixel by pixel (§3): Start at and Amount are continuous (shown in whole dB / %), Gain 0.1 dB as the
   guide; Range keeps steps of 1 (60..254 over ~210 px), Pitch Range whole semitones (natural step). Gain and Start
   at are the only sliders in a row: 1 px apart.
-- Background image still copied, not linked: guide row 14 (linked) is next.
+- Background image linked, not copied (guide §3, row 14): `settings.image: { path, name, amount, fit }` in the
+  session and the plugin state, found with `SessionStore::resolveFile`, loaded and scaled on the loader thread (no
+  larger than the biggest display). Not found: the colour alone, a toast, the link kept. Sessions saved with
+  `data` still open and keep it.
 
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 

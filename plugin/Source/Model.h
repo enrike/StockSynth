@@ -109,25 +109,27 @@ public:
     juce::Colour background = DEFAULT_BACKGROUND;
 
     /** The user's picture behind the field (ixi guide §3, "Background image"): a score, a graphic score, a map, a
-        photo... Only seen, never part of the sound. `data` is the reduced copy kept in the sessions (a data URL). */
+        photo... Only seen, never part of the sound. Sessions link it like the samples ({ path, name, amount, fit });
+        `data` is only kept for sessions saved with a copy inside (before Dec 2026). */
     struct BackgroundImage
     {
-        juce::String name, id, data;
+        juce::String path, name, data, id;
         float amount = 0.35f;   // mixed with the background colour
         bool crop = false;      // Fit: Stretch (default) | Crop
-        juce::Image image;      // decoded from data
+        juce::Image image;      // loaded off the message thread, no larger than the screen needs
         bool isValid() const { return image.isValid(); }
+        bool hasLink() const { return name.isNotEmpty() || path.isNotEmpty() || data.isNotEmpty(); }   // shown in the row
     };
     BackgroundImage bgImage;
     static constexpr float kDefaultImageAmount = 0.35f;
-    /** A PNG or JPG file: becomes the background image (false + a toast if it cannot be read; the old one stays). */
-    bool loadBackgroundImage (const juce::File&);
+    /** A PNG or JPG file becomes the background image, loaded in the background; if it cannot be read, a toast and the
+        image there was stays. */
+    void loadBackgroundImage (const juce::File&);
     void clearBackgroundImage();
     void setImageAmount (float a);
     void setImageCrop (bool c);
-    /** The reduced copy as a data URL: at most 1600 px and about 600 000 characters (JPEG 0.82, PNG if transparent). */
-    static juce::String imageToDataUrl (const juce::Image&);
-    static juce::Image imageFromDataUrl (const juce::String&);
+    bool isImageLoading() const { return imageLoads > 0; }
+    static juce::Image imageFromDataUrl (const juce::String&);   // sessions saved with a copy inside
     bool guidesVisible = false;
     /** Folded panel cards (1 SAMPLING, 2 SESSIONS, 4 SETTINGS): plugin state only, not in the session files.
         The first time SAMPLING and SESSIONS are closed (ixi guide §3, "Cards that fold"). */
@@ -243,7 +245,11 @@ private:
     void retire (std::unique_ptr<SampleItem> item);
     void applySettingsJson (const juce::var& settings);
     void applyLook (const juce::var& settings);
-    void applyImage (const juce::var& image);
+    void applyImage (const juce::var& image, const juce::File& sessionFile);
+    void startImageLoad (const juce::File&, bool fromUser);
+    int imageGeneration = 0, imageLoads = 0;
+    juce::File lookSessionFile;
+    std::shared_ptr<int> lifeToken = std::make_shared<int> (0);   // async image loads check it
     juce::var imageJson() const;
 
     StockEngine& engine;

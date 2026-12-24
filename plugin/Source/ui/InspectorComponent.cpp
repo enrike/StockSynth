@@ -429,15 +429,15 @@ void InspectorContent::syncFromModel()
 
     // background image
     const auto& bi = model.bgImage;
-    String nm = bi.isValid() ? bi.name : String ("Load Image");
+    String nm = bi.hasLink() ? bi.name : String ("Load Image");
     if (nm.length() > 26) nm = nm.substring (0, 25) + u8 ("\xe2\x80\xa6");
     imageBtn.setButtonText (nm);
     amountSlider.setValue (bi.amount * 100.0f, dontSendNotification);
     amountVal.setText (String (roundToInt (bi.amount * 100.0f)) + " %");
     fitSeg.setSelected (bi.crop ? 1 : 0);
-    if (bi.isValid() != shownImage)
+    if (bi.hasLink() != shownImage)
     {
-        shownImage = bi.isValid();
+        shownImage = bi.hasLink();
         showImageRows();
         resized();
         if (onHeightChanged) onHeightChanged();
@@ -446,7 +446,7 @@ void InspectorContent::syncFromModel()
 
 void InspectorContent::showImageRows()
 {
-    const bool on = isCardOpen (foldSettings) && model.bgImage.isValid();
+    const bool on = isCardOpen (foldSettings) && model.bgImage.hasLink();
     for (auto* c : std::initializer_list<Component*> { &imageClearBtn, &amountLbl, &amountSlider, &amountVal, &fitLbl, &fitSeg })
         c->setVisible (on);
 }
@@ -754,11 +754,11 @@ void InspectorContent::resized()
         {
             auto r = Rectangle<int> (ix, y, iw, 22);
             imageLbl.setBounds (r.removeFromLeft (66));
-            if (model.bgImage.isValid()) { imageClearBtn.setBounds (r.removeFromRight (22)); r.removeFromRight (6); }
+            if (model.bgImage.hasLink()) { imageClearBtn.setBounds (r.removeFromRight (22)); r.removeFromRight (6); }
             imageBtn.setBounds (r);
             y += 22 + 4;
         }
-        if (model.bgImage.isValid())
+        if (model.bgImage.hasLink())
         {
             labelled (amountLbl, amountSlider, &amountVal, 60, 40, 20);
             y += 4;

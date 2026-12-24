@@ -74,7 +74,7 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   `reset to default` is the last row of SETTINGS.
 
 - Also on `next-version-6`: background image (guide §3, owner's OK): SETTINGS Image / Amount / Fit, dropped PNG /
-  JPG, a copy in the sessions, kept once in the plugin state. Tests in `plugin_tests`.
+  JPG, linked in the sessions like the samples (old sessions with a copy still open). Tests in `plugin_tests`.
 
 - **Where it stands (24 Dec 2026, end of day):** `next-version-6` holds full screen (guide templates), the BOXES
   card scope, cards that fold and the background image, all tested here; the owner has not tried the last two
