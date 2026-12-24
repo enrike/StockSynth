@@ -30,7 +30,7 @@ app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
 - **Sessions** store the 16 boxes, the microphone, the settings and the list of samples; you can switch between
   them while playing.
 - **Sampling** records an audio input, StockSynth's own output or both into a new sample (up to 1 minute), which
-  is added to the library and given to the selected boxes. **Start at** waits for the sound before recording.
+  is added to the library and given to the selected boxes (every box when none is selected). **Start at** waits for the sound before recording.
 - **Rec WAV** records what you hear to a WAV file. In a DAW, the main settings (Play, Range, Mode, Auto move…)
   are automatable parameters.
 
@@ -151,7 +151,7 @@ the first time (see Install).
 * **Keys**: Space plays / stops (as Slicer), 1 / 2 / 3 choose the mode, A Auto move, R = Sampling (as the other
   ixi apps), V / F11 full screen (only the field); M (microtones) and D (delete, which did nothing) are gone.
   Esc stops (in full screen, the first Esc only leaves it).
-* Sets ("displays") become sessions (`.json` files). A loaded or recorded sample goes to the selected boxes.
+* Sets ("displays") become sessions (`.json` files). A loaded or recorded sample goes to the selected boxes, or to every box when none is selected.
 * Bugs of the original fixed: only 8 of the 16 boxes could sound at the same time; the boxes of a dragged group
   could end outside the stage; a carried microphone fought with Auto move; boxes near the bottom kept a stale
   colour; pitch off played a semitone up; loading a set could stop another box's sound; and the others listed in

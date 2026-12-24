@@ -55,6 +55,8 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - **A loaded sample with no box selected** goes to every box that has no sample (the original started with every
   box playing the first sound); with boxes selected, to the selected boxes (decision 8 / ORIGINAL.md §6.6). The
   toast says which. Confirmed by the owner.
+  **Changed in Dec 2026** (ixi guide §3, "What the item cards act on", owner): with none selected, a loaded, recorded
+  or menu-picked sample goes to every box, replacing the samples they had.
 - **Box colours**: the original's `colorTable` (1 × 480 px) sampled every 24 px and interpolated, stretched over
   the whole height of the field (fixes §6.3).
 - **Opacity** of a sounding box: 17 % + 1.5 × its gain (so a box well inside the circle is opaque, as the
@@ -77,6 +79,13 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
   sound is never stopped there. Note for the guide: JUCE's `Desktop::setKioskModeComponent (window, false)` works
   for the standalone (tried under Xvfb + openbox: full screen and back to the same bounds);
   `MaximiseButton::remember` is skipped while in full screen.
+
+## What the BOXES card acts on (2026-12-24)
+
+- As the guide (§3): the selected boxes, or every box when none (or all) is selected; badge `BOX n` / `n BOXES` /
+  `ALL BOXES` (solid amber, the card amber). Mute shows neither side when mixed (`MixedToggle`, a subclass of the
+  template's `SegmentedToggle`: note for the guide, a mixed state could join `IxiUiKit.h`). The Sample menu shows
+  no sample when the boxes have different ones. delete / delete all are library actions and do not change.
 
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 

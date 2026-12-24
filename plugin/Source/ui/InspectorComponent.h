@@ -101,6 +101,10 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
 
     // for the tests
+    juce::String scopeText() const { return boxesBadge.getText(); }
+    bool scopeIsAll() const { return boxesBadge.isAll(); }
+    bool muteMixed() const { return muteRow.seg.isMixed(); }
+    bool muteShownOn() const { return muteRow.seg.getState(); }
     ixi::SessionRow sessionRow { "StockSynth" };
     juce::ComboBox sampleBox;
     ChoiceToggle modeSeg { { "Stutter", "Gap loop", "Loop" }, ixi::ui::slate800 };
@@ -124,16 +128,74 @@ private:
 
     using Btn = ixi::ui::StyledButton;
     using Txt = ixi::ui::TextItem;
+    /** OFF / ON switch that can also show "mixed" (some boxes on, some off): neither side lit; a click sets all. */
+    class MixedToggle : public ixi::ui::SegmentedToggle
+    {
+    public:
+        using SegmentedToggle::SegmentedToggle;
+        void setMixed (bool m) { if (m != mixed) { mixed = m; repaint(); } }
+        bool isMixed() const { return mixed; }
+        void paint (juce::Graphics& g) override
+        {
+            if (! mixed) { SegmentedToggle::paint (g); return; }
+            auto r = getLocalBounds().toFloat().reduced (0.5f);
+            g.setColour (ixi::ui::slate100); g.fillRoundedRectangle (r, 3.0f);
+            g.setColour (ixi::ui::slate200); g.drawRoundedRectangle (r, 3.0f, 1.0f);
+            g.setColour (ixi::ui::muted);
+            g.setFont (ixi::ui::mono (10.0f));
+            g.drawText ("OFF", getLocalBounds().withWidth (getWidth() / 2), juce::Justification::centred, false);
+            g.drawText ("ON", getLocalBounds().withTrimmedLeft (getWidth() / 2), juce::Justification::centred, false);
+        }
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (! mixed) { SegmentedToggle::mouseDown (e); return; }
+            mixed = false;
+            const bool on = e.x >= getWidth() / 2;
+            setState (on);
+            repaint();
+            if (onChange) onChange (on);
+        }
+    private:
+        bool mixed = false;
+    };
+
+    /** The BOXES card's scope: "BOX 3", "3 BOXES", or a solid amber "ALL BOXES" (ixi guide §3). */
+    class ScopeBadge : public juce::Component, public juce::SettableTooltipClient
+    {
+    public:
+        void set (const juce::String& t, bool all)
+        {
+            if (t == text && all == allBoxes) return;
+            text = t; allBoxes = all; repaint();
+        }
+        const juce::String& getText() const { return text; }
+        bool isAll() const { return allBoxes; }
+        int getIdealWidth() const { return (int) std::ceil (ixi::ui::textWidth (ixi::ui::mono (9.0f), text)) + 16; }
+        void paint (juce::Graphics& g) override
+        {
+            auto r = getLocalBounds().toFloat().reduced (0.5f);
+            const auto bg = allBoxes ? ixi::ui::amber : juce::Colour (0xffdbeafe);
+            g.setColour (bg); g.fillRoundedRectangle (r, r.getHeight() / 2);
+            g.setColour (allBoxes ? ixi::ui::amber : juce::Colour (0xff93c5fd)); g.drawRoundedRectangle (r, r.getHeight() / 2, 1.0f);
+            g.setColour (allBoxes ? juce::Colours::white : juce::Colour (0xff1e40af));
+            g.setFont (ixi::ui::mono (9.0f));
+            g.drawText (text, getLocalBounds(), juce::Justification::centred, false);
+        }
+    private:
+        juce::String text;
+        bool allBoxes = false;
+    };
+
     struct ToggleRow
     {
         Txt name { ixi::ui::sans (11.0f), ixi::ui::slate700 };
-        ixi::ui::SegmentedToggle seg;
+        MixedToggle seg;
         explicit ToggleRow (juce::Colour c) : seg ("OFF", "ON", c) {}
     };
 
     // BOXES
     ixi::ui::Heading boxesHead { "Boxes" };
-    ixi::ui::Badge boxesBadge;
+    ScopeBadge boxesBadge;
     Btn selectAllBtn { "Select all", Btn::normal(), 11.0f }, selectNoneBtn { "Select none", Btn::normal(), 11.0f };
     Txt sampleLbl;
     Btn loadBtn { "Load Sample(s)", Btn::dark(), 11.0f };
@@ -177,7 +239,7 @@ private:
     std::vector<juce::Rectangle<int>> cards;
     std::vector<std::pair<int, int>> separators;   // card index, y
     int contentHeight = 900;
-    bool shownAuto = false, shownCarried = false;
+    bool shownAuto = false, shownCarried = false, shownAll = false;
 };
 
 class InspectorComponent : public juce::Component

@@ -135,6 +135,9 @@ public:
     void bringToFront (int index);
     void moveBoxes (const std::vector<std::pair<int, juce::Point<float>>>& positions);   // index -> new x, y
     void nudgeSelected (float dx, float dy);       // normalised
+    /** What the BOXES card acts on (ixi guide §3): the selected boxes, or every box when none is selected. */
+    std::vector<int> targetBoxes() const;
+    bool actsOnAll() const { return selected.empty() || (int) selected.size() == NUM_BOXES; }
     void setMuteSelected (bool on);
     void toggleMute (int index);                   // right click
     void setSampleForSelection (int sampleId);     // the Sample menu

@@ -323,9 +323,16 @@ void Model::nudgeSelected (float dx, float dy)
     if (! pos.empty()) moveBoxes (pos);
 }
 
+std::vector<int> Model::targetBoxes() const
+{
+    std::vector<int> t;
+    for (int i = 0; i < NUM_BOXES; ++i) if (selected.empty() || selected.count (i) > 0) t.push_back (i);
+    return t;
+}
+
 void Model::setMuteSelected (bool on)
 {
-    for (int i : selected) { boxes[(size_t) i].mute = on; boxChanged (boxes[(size_t) i]); }
+    for (int i : targetBoxes()) { boxes[(size_t) i].mute = on; boxChanged (boxes[(size_t) i]); }
     notifyBoxes();
     notifySelection();
 }
@@ -345,7 +352,7 @@ void Model::setSampleForSelection (int sampleId)
 {
     if (getSample (sampleId) == nullptr) return;
     currentSampleId = sampleId;
-    for (int i : selected) { boxes[(size_t) i].sampleId = sampleId; boxes[(size_t) i].pending.reset(); boxChanged (boxes[(size_t) i]); }
+    for (int i : targetBoxes()) { boxes[(size_t) i].sampleId = sampleId; boxes[(size_t) i].pending.reset(); boxChanged (boxes[(size_t) i]); }
     notifyBoxes();
     notifySelection();
 }
@@ -536,14 +543,14 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
     }
     if (added.empty()) { notifyToast ("The library is full (" + String (MAX_SAMPLES) + " samples)."); return; }
 
-    // the first one loaded becomes the current sound and goes to the selected boxes (fixes ORIGINAL.md §6.6);
-    // with no box selected, the boxes without a sample take it (as the original, where every box plays the first sound)
+    // the first one loaded becomes the current sound and goes to the selected boxes (fixes ORIGINAL.md §6.6), or to
+    // every box when none is selected (ixi guide §3, owner, Dec 2026; v0.2 gave it only to the boxes without a sample)
     auto* first = added.front();
     currentSampleId = first->id;
     int given = 0;
     const bool toSelected = ! selected.empty();
     for (auto& b : boxes)
-        if (toSelected ? selected.count (b.index) > 0 : (b.sampleId == 0 && ! b.pending))
+        if (! toSelected || selected.count (b.index) > 0)
         {
             b.sampleId = first->id;
             b.pending.reset();
@@ -560,7 +567,7 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
     const String dot = String::fromUTF8 (" \xc2\xb7 ");
     if (given > 0)
         msg << dot << (toSelected ? (given == 1 ? String ("on the selected box") : "on " + String (given) + " selected boxes")
-                                  : (given == NUM_BOXES ? String ("on every box") : "on " + String (given) + " empty box" + (given == 1 ? "" : "es")));
+                                  : String ("on every box"));
     else msg << dot << "pick it for the selected boxes in the Sample menu";
     if (relinked > 0) msg << dot << relinked << " box" << (relinked == 1 ? "" : "es") << " linked";
     if (full > 0) msg << dot << "library full, " << full << " not loaded";

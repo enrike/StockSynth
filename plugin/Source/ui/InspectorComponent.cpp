@@ -116,22 +116,16 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     sampleLbl.setText ("Sample");
     sampleBox.setTextWhenNoChoicesAvailable (u8 ("\xe2\x80\x94 Choose or import audio \xe2\x80\x94"));
     sampleBox.setTextWhenNothingSelected (u8 ("\xe2\x80\x94 Choose or import audio \xe2\x80\x94"));
-    sampleBox.setTooltip ("The sound of the selected boxes: pick one to give it to them");
+    sampleBox.setTooltip ("The sound of the selected boxes, or of every box when none is selected: pick one to give it to them");
     sampleBox.onChange = [this]
     {
         if (updating) return;
         const int i = sampleBox.getSelectedItemIndex();
         if (i < 0 || i >= (int) model.library.size()) return;
-        if (model.selected.empty())
-        {
-            model.currentSampleId = model.library[(size_t) i]->id;
-            model.notifyToast ("Select boxes first (click, Shift+click or drag a frame): the sample goes to the selected boxes.");
-            return;
-        }
         model.setSampleForSelection (model.library[(size_t) i]->id);
     };
     loadBtn.setTooltip ("Load audio files into the library (or drop them on the window): the first goes to the selected boxes, "
-                        "or to the boxes without a sample when none is selected");
+                        "or to every box when none is selected");
     loadBtn.onClick = [this] { if (onLoadSamples) onLoadSamples(); };
     deleteSampleBtn.setTooltip ("Remove the sample shown in the menu from the library (the file stays): the boxes that play it go silent");
     deleteSampleBtn.onConfirm = [this]
@@ -307,34 +301,42 @@ void InspectorContent::syncFromModel()
 {
     const ScopedValueSetter<bool> svs (updating, true);
     const int nsel = (int) model.selected.size();
-    if (nsel == 0) boxesBadge.set ("NONE SELECTED", Badge::Tone::neutral);
-    else if (nsel == 1) boxesBadge.set ("BOX " + String (*model.selected.begin() + 1), Badge::Tone::info);
-    else boxesBadge.set (String (nsel) + " SELECTED", Badge::Tone::info);
-    boxesBadge.setTooltip (nsel == 0 ? "Click a box, Shift+click more or drag a frame: the sample and mute apply to the selected boxes"
-                                     : "The sample and mute apply to every selected box");
+    // what the card acts on (ixi guide §3): the selected boxes, or every box when none is selected
+    const bool all = model.actsOnAll();
+    const auto targets = model.targetBoxes();
+    boxesBadge.set (all ? String ("ALL BOXES") : nsel == 1 ? "BOX " + String (*model.selected.begin() + 1) : String (nsel) + " BOXES", all);
+    boxesBadge.setTooltip (all ? "Sample and Mute act on every box. Click a box, Shift+click more or drag a frame to act on some only"
+                               : "Sample and Mute act on the selected boxes. Click on empty space to act on every box");
+    {
+        const int bw = boxesBadge.getIdealWidth();
+        if (boxesBadge.getWidth() != bw && boxesBadge.getRight() > 0)
+            boxesBadge.setBounds (boxesBadge.getRight() - bw, boxesBadge.getY(), bw, boxesBadge.getHeight());
+    }
+    if (all != shownAll) { shownAll = all; repaint(); }   // the card turns amber
     selectNoneBtn.setEnabled (nsel > 0);
-    muteRow.seg.setEnabled (nsel > 0);
-    bool allMuted = nsel > 0;
-    for (int i : model.selected) allMuted &= model.boxes[(size_t) i].mute;
-    muteRow.seg.setState (allMuted);
+    int muted = 0;
+    for (int i : targets) muted += model.boxes[(size_t) i].mute ? 1 : 0;
+    muteRow.seg.setState (muted == (int) targets.size());
+    muteRow.seg.setMixed (muted > 0 && muted < (int) targets.size());
 
-    // the menu shows the sample of the selection (if they share one), else the current one
-    int shownId = model.currentSampleId;
+    // the menu shows the sample of the target boxes if they share one; different ones: no sample, so any choice applies
+    int shownId = 0;
+    bool sameSample = false;
     String missing;
-    if (nsel > 0)
     {
         std::set<int> ids;
-        for (int i : model.selected) ids.insert (model.boxes[(size_t) i].sampleId);
-        if (ids.size() == 1) shownId = *ids.begin();
-        if (ids.size() == 1 && shownId == 0)
-            if (const auto& b = model.boxes[(size_t) *model.selected.begin()]; b.pending) missing = b.pending->name + " (missing)";
+        for (int i : targets) ids.insert (model.boxes[(size_t) i].sampleId);
+        sameSample = ids.size() == 1;
+        if (sameSample) shownId = *ids.begin();
+        if (sameSample && shownId == 0)
+            if (const auto& b = model.boxes[(size_t) targets.front()]; b.pending) missing = b.pending->name + " (missing)";
     }
     int sampleIdx = -1;
     for (size_t i = 0; i < model.library.size(); ++i) if (model.library[i]->id == shownId) sampleIdx = (int) i;
     if (sampleIdx >= 0) sampleBox.setSelectedItemIndex (sampleIdx, dontSendNotification);
     else sampleBox.setSelectedId (0, dontSendNotification);
     if (sampleIdx < 0 && missing.isNotEmpty()) sampleBox.setText (missing, dontSendNotification);
-    else if (sampleIdx < 0 && nsel > 0 && ! model.library.empty()) sampleBox.setText ("(none)", dontSendNotification);
+    else if (sampleIdx < 0 && sameSample && shownId == 0 && ! model.library.empty()) sampleBox.setText ("(none)", dontSendNotification);
     deleteSampleBtn.setEnabled (sampleIdx >= 0);
     deleteAllBtn.setEnabled (! model.library.empty());
 
@@ -447,7 +449,16 @@ void InspectorContent::tick()
 
 void InspectorContent::paint (Graphics& g)
 {
-    for (auto& c : cards) paintCard (g, c);
+    for (size_t i = 0; i < cards.size(); ++i)
+    {
+        if (i == 0 && shownAll)   // BOXES acting on every box: the whole card amber (ixi guide §3)
+        {
+            const auto r = cards[i].toFloat();
+            g.setColour (Colour (0xfffffbeb)); g.fillRoundedRectangle (r, 4.0f);
+            g.setColour (amber); g.drawRoundedRectangle (r.reduced (1.0f), 4.0f, 2.0f);
+        }
+        else paintCard (g, cards[i]);
+    }
     for (auto& [ci, y] : separators) if (ci < (int) cards.size()) paintSeparator (g, cards[(size_t) ci], y);
     g.setColour (muted);
     g.setFont (mono (9.0f));
@@ -496,7 +507,11 @@ void InspectorContent::resized()
     // ---- BOXES
     int top = y;
     y += cardPad;
-    head (boxesHead, &boxesBadge);
+    {
+        const int bw = boxesBadge.getIdealWidth();
+        boxesBadge.setBounds (ix + iw - bw, y - 1, bw, 16);
+    }
+    head (boxesHead, nullptr);
     two (selectAllBtn, selectNoneBtn);
     y -= btnGap;
     sep();

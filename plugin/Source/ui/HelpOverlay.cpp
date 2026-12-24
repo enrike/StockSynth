@@ -10,7 +10,7 @@ const char* const HELP_TEXT = R"(THE IDEA
 StockSynth is a field of 16 sound boxes and a microphone. Every box plays a sample; the microphone listens to the boxes inside its circle, louder the nearer they are to its centre, and does not hear the ones outside. Move the microphone, move the boxes, or let the microphone wander by itself (Auto move): the music is what the microphone hears. Where a box is sets how it sounds: bottom <-> top = pitch (from the minimum to the maximum of the Pitch Range, -12 to +12 semitones by default), left <-> right = stereo pan.
 
 GET STARTED
-- Load a sample: Load Sample(s) in the BOXES card, or drop audio files on the window. With no box selected, every box without a sample takes it; with boxes selected, they take it.
+- Load a sample: Load Sample(s) in the BOXES card, or drop audio files on the window. With boxes selected, they take it; with none selected, every box takes it.
 - Press Play (top bar, or Space). StockSynth starts stopped.
 - Click the microphone (the cross) to pick it up: it follows the mouse and the boxes listen there. Click on empty space to put it down.
 
@@ -18,7 +18,8 @@ BOXES
 - Click selects a box; Shift / Ctrl / Cmd + click adds or removes boxes; drag on empty space to box-select (with those keys it adds). Ctrl / Cmd + A selects all.
 - Drag a box to move it (the selected boxes move together, and stop at the edges of the field). Arrow keys move the selection (Shift: faster). With a pitch Grid, a dragged box sticks to it.
 - A box that enters the circle starts its sample from the beginning; one that leaves fades out. A sounding box is filled with the colour of its height; a silent one is white and faint. Selected boxes have a red border.
-- Sample (BOXES card): picking a sample gives it to the selected boxes. Under it: Load Sample(s); delete (click twice) removes the sample shown from the library and the boxes that play it go silent; delete all (click twice) empties the library. The files on disk are never touched.
+- The BOXES card acts on the selected boxes, or on every box when none is selected: its label says which (BOX 3, 3 BOXES, ALL BOXES; the card turns amber for all of them).
+- Sample (BOXES card): picking a sample gives it to those boxes. Under it: Load Sample(s); delete (click twice) removes the sample shown from the library and the boxes that play it go silent; delete all (click twice) empties the library. The files on disk are never touched.
 - Mute (or right-click a box): the box stays silent inside the circle; muted boxes show a diagonal.
 - Hover over a box to see its sound, pitch, volume and pan (F switches this off).
 
@@ -35,7 +36,7 @@ SAMPLING
 - Records a sound into the library. Source: Input 1, Input 2, Input 1+2 (stereo), StockSynth output (after the master Vol) or Input + StockSynth output. Inputs 1 and 2 make mono samples, the rest stereo.
 - The inputs are the ones chosen in Options > Audio/MIDI Settings. In a plugin the host has to give StockSynth an audio input (not every host does it for an instrument); StockSynth output can always be recorded. The input is never heard through StockSynth.
 - Start at (off when all the way left) waits until the sound reaches that level (the amber mark on the meter).
-- Sample (or R) starts, and again stops. Each recording is saved at once as Music/StockSynth/recordings/rec-001.wav, rec-002.wav... (32-bit float), added to the library and given to the selected boxes (or to the boxes without a sample). Recordings stop by themselves after 1 minute.
+- Sample (or R) starts, and again stops. Each recording is saved at once as Music/StockSynth/recordings/rec-001.wav, rec-002.wav... (32-bit float), added to the library and given to the selected boxes (or to every box when none is selected). Recordings stop by themselves after 1 minute.
 
 SETTINGS & SESSIONS, TOP BAR
 - Pitch Range sets the pitch at the bottom and top of the field (-36 to +36 st; double-click: +/-12).

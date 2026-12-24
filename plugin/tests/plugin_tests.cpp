@@ -138,7 +138,7 @@ struct Runner : private Timer
                 check (m.currentSampleId == m.library[0]->id, "the first one loaded is the current sound");
                 bool all = true;
                 for (auto& b : m.boxes) all &= b.sampleId == m.library[0]->id;
-                check (all, "nothing selected: every box without a sample takes it");
+                check (all, "nothing selected: every box takes it");
                 check (! m.isPlaying(), "starts stopped");
                 check (render (20, *proc) < 1.0e-9f, "stopped: silence");
                 check (std::abs (m.aspect.load() - (float) field.getWidth() / (float) field.getHeight()) < 1e-4f,
@@ -156,6 +156,37 @@ struct Runner : private Timer
             }
             case 1:
             {
+                // ---- what the BOXES card acts on (ixi guide §3): the selection, or every box
+                {
+                    auto& c = editor->getInspector().content;
+                    m.clearSelection();
+                    check (c.scopeText() == "ALL BOXES" && c.scopeIsAll(), "none selected: ALL BOXES (amber)");
+                    m.toggleMute (3);
+                    c.repaint();
+                    snapshot ("all_boxes.png");
+                    check (c.muteMixed(), "some muted, some not: Mute lights neither side");
+                    m.setMuteSelected (true);
+                    int mutedN = 0;
+                    for (auto& b : m.boxes) mutedN += b.mute ? 1 : 0;
+                    check (mutedN == NUM_BOXES && ! c.muteMixed() && c.muteShownOn(), "Mute with none selected: every box");
+                    m.setMuteSelected (false);
+                    m.setSelection ({ 1, 2 });
+                    check (c.scopeText() == "2 BOXES" && ! c.scopeIsAll(), "two selected: 2 BOXES");
+                    m.setSampleForSelection (m.library[1]->id);
+                    check (m.boxes[1].sampleId == m.library[1]->id && m.boxes[0].sampleId == m.library[0]->id,
+                           "Sample menu: only the selected boxes");
+                    m.selectOnly (4);
+                    check (c.scopeText() == "BOX 5", "one selected: BOX 5");
+                    m.clearSelection();
+                    check (c.sampleBox.getSelectedId() == 0, "different samples, none selected: the menu shows none");
+                    m.setSampleForSelection (m.library[0]->id);
+                    bool same = true;
+                    for (auto& b : m.boxes) same &= b.sampleId == m.library[0]->id;
+                    check (same && c.sampleBox.getSelectedItemIndex() == 0, "Sample menu with none selected: every box");
+                    m.selectAll();
+                    check (c.scopeText() == "ALL BOXES" && c.scopeIsAll(), "all selected: ALL BOXES");
+                    m.clearSelection();
+                }
                 // a box away from the grid, a muted one, a selection, for the screenshot
                 m.moveBoxes ({ { 15, { 0.52f, 0.45f } }, { 5, { 0.45f, 0.62f } } });
                 m.toggleMute (6);

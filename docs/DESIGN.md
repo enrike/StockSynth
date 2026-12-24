@@ -72,7 +72,7 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
   Auto move on while it is carried puts it down first (fixes §6.14).
 - Current sample and sample library (loading on a thread pool, graveyard); picking a sample in the menu makes it
   current and gives it to the selected boxes; a loaded or recorded sample becomes current and goes to the selected
-  boxes (fixes §6.6). Library delete / delete all as the guide (boxes that played a deleted sample become silent).
+  boxes (fixes §6.6). With none selected, both act on every box (ixi guide §3, Dec 2026). Library delete / delete all as the guide (boxes that played a deleted sample become silent).
 - SAMPLING (`SampleRecorder` from Lauki / SpinDrum), sessions (`SessionStore` template), toasts.
 - Parameters (APVTS, automatable): play, master volume, range, mode, pitchMin, pitchMax, pitchGrid, scale, pan
   on / off, pitch on / off, auto move. Box and microphone positions are state, not parameters (guide §6).
@@ -90,7 +90,8 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
   the background; hover tooltip (sound, pitch, volume in dB, pan; F switches it off). While carried, the
   microphone follows the mouse and the pointer is a cross. Redraw 15 fps, 60 while dragging or carrying.
 - **Right panel cards**:
-  - **BOXES**: how many are selected; Sample menu + `Load Sample(s) | delete | delete all`; Mute (selected).
+  - **BOXES**: what it acts on (`BOX 3`, `3 BOXES`, or `ALL BOXES` with the card amber when none or all are selected);
+    Sample menu + `Load Sample(s) | delete | delete all`; Mute (mixed: neither side lit).
   - **MICROPHONE**: Range (radius); Auto move on / off; "Centre" (put it back in the middle).
   - **SOUND**: Mode (three-segment toggle Stutter / Gap loop / Loop); Pitch on / off; Pan on / off.
   - **SAMPLING** (guide, R).
