@@ -94,9 +94,11 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
     Sample menu + `Load Sample(s) | delete | delete all`; Mute (mixed: neither side lit).
   - **MICROPHONE**: Range (radius); Auto move on / off; "Centre" (put it back in the middle).
   - **SOUND**: Mode (three-segment toggle Stutter / Gap loop / Loop); Pitch on / off; Pan on / off.
-  - **SAMPLING** (guide, R).
-  - **SETTINGS & SESSIONS** (guide order): the Session rows; Pitch Range (min / max, default -12 to +12 st) +
-    Grid + Scale; Background (colour swatch, hex in its tooltip) | Hide Guides; Info tooltip on / off.
+  - **SAMPLING** (guide, R), **SESSIONS** (the Session rows), **SETTINGS** (guide order: Pitch Range (min / max,
+    default -12 to +12 st) + Grid + Scale; Background (colour swatch, hex in its tooltip) | Hide Guides; Info
+    tooltip on / off; reset to default). These three fold (guide §3): a click on the title line; closed, SAMPLING
+    keeps its meter and state, SESSIONS the session's name, SETTINGS the grid or scale. First time SAMPLING and
+    SESSIONS closed; then as left (`foldedCards` in the plugin state, not in the session files).
 - **Mouse** (original): click a box = select (Shift adds), drag = move (the group if several are selected); drag on
   empty space = box selection; right click a box = mute; click the microphone = pick it up, next click on empty
   space = put it down there.

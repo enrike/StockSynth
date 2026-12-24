@@ -86,6 +86,13 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
   template's `SegmentedToggle`: note for the guide, a mixed state could join `IxiUiKit.h`). The Sample menu shows
   no sample when the boxes have different ones. delete / delete all are library actions and do not change.
 
+## Cards that fold (2026-12-24)
+
+- As the guide (§3 "Cards that fold", §5): SETTINGS & SESSIONS becomes SESSIONS + SETTINGS; SAMPLING, SESSIONS and
+  SETTINGS fold. Notes for the guide: `templates/session/SessionRow.h` still draws `reset to default` in row 2;
+  StockSynth's copy adds `setResetShown (false)` and SETTINGS has its own button. A fold helper (title line with the
+  triangle, `FoldHead` in `InspectorComponent.h`) could join `IxiUiKit.h`.
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

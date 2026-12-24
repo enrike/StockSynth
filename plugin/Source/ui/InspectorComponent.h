@@ -1,4 +1,5 @@
-// StockSynth — right panel in cards: BOXES, MICROPHONE, SOUND, SAMPLING, SETTINGS & SESSIONS (docs/DESIGN.md §5).
+// StockSynth — right panel in cards: BOXES, MICROPHONE, SOUND, SAMPLING, SESSIONS, SETTINGS (docs/DESIGN.md §5);
+// the last three fold (ixi guide §3, "Cards that fold").
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -230,8 +231,38 @@ private:
     double lastRecTick = 0;
     bool recBlink = false;
 
-    // SETTINGS & SESSIONS
-    ixi::ui::Heading settingsHead { "Settings & Sessions" };
+    // SESSIONS, SETTINGS
+    ixi::ui::Heading sessionsHead { "Sessions" }, settingsHead { "Settings" };
+    ixi::ui::Badge sessionsBadge, settingsBadge;   // shown while the card is closed
+    ixi::ui::ConfirmButton resetBtn { "reset to default", Btn::danger(), 10.0f };
+
+    /** The title line of a card that folds: a click anywhere on it opens or closes the card; draws the triangle. */
+    class FoldHead : public juce::Component, public juce::SettableTooltipClient
+    {
+    public:
+        std::function<void()> onClick;
+        bool open = true;
+        void paint (juce::Graphics& g) override
+        {
+            juce::Path p;
+            const float cx = 14.0f, cy = 15.0f;   // inside the card padding, on the title's line
+            if (open) p.addTriangle (cx - 4, cy - 2, cx + 4, cy - 2, cx, cy + 3);
+            else      p.addTriangle (cx - 2, cy - 4, cx - 2, cy + 4, cx + 3, cy);
+            g.setColour (ixi::ui::muted);
+            g.fillPath (p);
+        }
+        void mouseUp (const juce::MouseEvent& e) override { if (e.mouseWasClicked() && onClick) onClick(); }
+    };
+    enum Fold { foldSampling = 1, foldSessions = 2, foldSettings = 4 };
+    FoldHead samplingFold, sessionsFold, settingsFold;
+    int shownFolded = -1;
+    void applyFolds();
+    void syncFoldBadges();
+public:
+    std::function<void()> onHeightChanged;
+    bool isCardOpen (int fold) const { return (model.foldedCards & fold) == 0; }
+    void toggleCard (int fold);
+private:
     Txt bgLbl;
     Btn bgBtn { {}, Btn::normal(), 10.0f }, guidesBtn { "Show Guides (G)", Btn::normal(), 11.0f };
     ToggleRow infoRow { juce::Colour (0xff2563eb) };
@@ -251,6 +282,7 @@ public:
         viewport.setScrollBarsShown (true, false);
         viewport.setScrollBarThickness (8);
         addAndMakeVisible (viewport);
+        content.onHeightChanged = [this] { resized(); };   // a card opened or closed
     }
     void paint (juce::Graphics& g) override { g.fillAll (ixi::ui::panel); }
     void resized() override

@@ -29,7 +29,7 @@ MICROPHONE
 
 SOUND
 - Mode, for every box (keys 1, 2, 3): Stutter restarts the sample 15 times a second (a buzz of its first moments); Gap loop plays the whole sample, a short gap, and again; Loop loops the whole sample without a gap.
-- The pitch follows a box while you move it (Pitch Range and Grid are in SETTINGS & SESSIONS). Pitch (X) off: every sample plays as it is.
+- The pitch follows a box while you move it (Pitch Range and Grid are in SETTINGS). Pitch (X) off: every sample plays as it is.
 - Pan (P) off: every box in the centre.
 
 SAMPLING
@@ -38,7 +38,8 @@ SAMPLING
 - Start at (off when all the way left) waits until the sound reaches that level (the amber mark on the meter).
 - Sample (or R) starts, and again stops. Each recording is saved at once as Music/StockSynth/recordings/rec-001.wav, rec-002.wav... (32-bit float), added to the library and given to the selected boxes (or to every box when none is selected). Recordings stop by themselves after 1 minute.
 
-SETTINGS & SESSIONS, TOP BAR
+SESSIONS, SETTINGS, TOP BAR
+- SAMPLING, SESSIONS and SETTINGS fold: click their title line to open or close them. Closed, the line still shows the meter and the state, the session or the grid. R samples with SAMPLING closed too.
 - Pitch Range sets the pitch at the bottom and top of the field (-36 to +36 st; double-click: +/-12).
 - Grid sets what a dragged box sticks to (pitch only): Off = free, Cents = the cent marks on the left, Scale = the notes of the chosen scale, Harmonic = the harmonic series of the lowest pitch of the range. With Scale and Harmonic every box also plays on the grid wherever it is (the scale's root is each sample's own pitch).
 - Background changes the field colour (the microphone turns light grey on dark colours); Guides (G) shows or hides the pitch lines and the pan centre; Info tooltip (F).

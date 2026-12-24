@@ -970,6 +970,7 @@ ValueTree Model::toValueTree() const
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
     v.setProperty ("recThreshold", recThresholdDb(), nullptr);
     v.setProperty ("session", JSON::toString (toSessionJson(), true), nullptr);
+    v.setProperty ("foldedCards", foldedCards, nullptr);
     store.toState (v);
     return v;
 }
@@ -983,6 +984,7 @@ void Model::fromValueTree (const ValueTree& v)
         for (int i = 0; i < kNumRecSources; ++i) if (id == kRecSourceIds[i]) recorder.source = i;
     }
     recorder.thresholdDb = jlimit (kRecThresholdOff, 0.0f, (float) (double) v.getProperty ("recThreshold", kRecThresholdOff));
+    foldedCards = jlimit (0, 7, (int) v.getProperty ("foldedCards", 1 | 2));
     notifyRecorder();
     store.fromState (v);
     notifySessions();

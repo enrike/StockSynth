@@ -236,8 +236,20 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     recBtn.onClick = [this] { model.toggleRecorder(); };
     add ({ &recSourceLbl, &recSourceBox, &recStartLbl, &recThreshold, &recStartVal, &recBtn });
 
-    // ---------------- SETTINGS & SESSIONS (ixi template)
-    add ({ &settingsHead });
+    // ---------------- SESSIONS, SETTINGS (ixi template); SAMPLING, SESSIONS and SETTINGS fold
+    add ({ &sessionsHead, &settingsHead, &sessionsBadge, &settingsBadge, &resetBtn });
+    for (auto* b : { &sessionsBadge, &settingsBadge, &recBadge }) b->setInterceptsMouseClicks (false, false);
+    recMeter.setInterceptsMouseClicks (false, false);
+    resetBtn.setTooltip ("Back to the default settings (keeps the samples and the session list)");
+    resetBtn.onConfirm = [this] { model.resetToDefault(); };
+    sessionRow.setResetShown (false);
+    for (auto [f, h] : { std::pair<int, FoldHead*> { foldSampling, &samplingFold }, { foldSessions, &sessionsFold },
+                         { foldSettings, &settingsFold } })
+    {
+        const int fold = f;
+        h->onClick = [this, fold] { toggleCard (fold); };
+        addAndMakeVisible (h);
+    }
     bgLbl.setText ("Background");
     bgBtn.onClick = [this]
     {
@@ -270,9 +282,9 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     sessionRow.onSave = [this] { if (onSaveSession) onSaveSession(); };
     sessionRow.onImport = [this] { if (onImportSession) onImportSession(); };
     sessionRow.onNew = [this] { model.newSession(); };
-    sessionRow.onReset = [this] { model.resetToDefault(); };
 
     model.addListener (this);
+    applyFolds();
     rebuildSampleList();
     rebuildSessions();
     syncRecorder();
@@ -295,6 +307,52 @@ void InspectorContent::rebuildSessions()
 {
     const ScopedLock sl (model.store.lock);
     sessionRow.setSessions (model.store.displayNames(), model.store.selectedIndex());
+    syncFoldBadges();
+}
+
+void InspectorContent::toggleCard (int fold)
+{
+    model.foldedCards ^= fold;   // kept with the plugin state, not in the session files
+    applyFolds();
+}
+
+void InspectorContent::applyFolds()
+{
+    shownFolded = model.foldedCards;
+    const bool sampling = isCardOpen (foldSampling), sessions = isCardOpen (foldSessions), settings = isCardOpen (foldSettings);
+    for (auto* c : std::initializer_list<Component*> { &recSourceLbl, &recSourceBox, &recStartLbl, &recThreshold, &recStartVal, &recBtn })
+        c->setVisible (sampling);
+    sessionRow.setVisible (sessions);
+    for (auto* c : std::initializer_list<Component*> { &pitchLbl, &pitchVal, &pitchRange, &pitchScale, &gridLbl, &gridBox, &scaleBox,
+                                                       &bgLbl, &bgBtn, &guidesBtn, &infoRow.name, &infoRow.seg, &resetBtn })
+        c->setVisible (settings);
+    samplingFold.open = sampling; sessionsFold.open = sessions; settingsFold.open = settings;
+    for (auto* h : { &samplingFold, &sessionsFold, &settingsFold })
+    {
+        h->setTooltip (h->open ? "Click to close this card" : "Click to open this card");
+        h->repaint();
+    }
+    syncFoldBadges();
+    resized();
+    if (onHeightChanged) onHeightChanged();
+}
+
+void InspectorContent::syncFoldBadges()
+{
+    // closed, the title line still tells what matters (ixi guide §3); open, the controls say it
+    String name = model.store.selectedIndex() >= 0 ? model.store.displayNames()[model.store.selectedIndex()]
+                                                    : String (model.store.displayNames().isEmpty() ? "No sessions" : "None selected");
+    if (name.length() > 22) name = name.substring (0, 21) + u8 ("â¦");
+    sessionsBadge.set (name, Badge::Tone::neutral, false);
+    sessionsBadge.setVisible (! isCardOpen (foldSessions));
+    const int g = (int) std::lround (model.param ("pitchGrid"));
+    const auto grid = pitchGridFromIndex (g);
+    const String gs = grid == PitchGrid::Off ? String() : grid == PitchGrid::Scale ? String (kScales[clampScale ((int) std::lround (model.param ("scale")))].name)
+                                                                                : String (kPitchGridNames[g]);
+    settingsBadge.set (gs, Badge::Tone::neutral, false);
+    settingsBadge.setVisible (! isCardOpen (foldSettings) && gs.isNotEmpty());
+    for (auto* b : { &sessionsBadge, &settingsBadge })
+        if (b->getRight() > 0) { const int bw = b->getIdealWidth(); b->setBounds (b->getRight() - bw, b->getY(), bw, b->getHeight()); }
 }
 
 void InspectorContent::syncFromModel()
@@ -348,6 +406,7 @@ void InspectorContent::syncFromModel()
 void InspectorContent::syncParams()
 {
     const ScopedValueSetter<bool> svs (updating, true);
+    syncFoldBadges();
     rangeSlider.setValue (model.param ("range"), dontSendNotification);
     rangeVal.setText (String (roundToInt (model.param ("range"))));
     autoRow.seg.setState (model.flag ("autoMove"));
@@ -395,6 +454,7 @@ void InspectorContent::tick()
     float l = 0, r = 0;
     model.recorder.takePeaks (l, r);
     recMeter.update (l, r, model.recorder.sourceIsStereo (model.recSource()), model.recThresholdDb(), 1.0 / 15.0);
+    if (model.foldedCards != shownFolded) applyFolds();   // a restored plugin state
 
     // the microphone card: Auto move and carried can change by key, by host automation or on the field
     const bool autoOn = model.flag ("autoMove");
@@ -452,6 +512,7 @@ void InspectorContent::paint (Graphics& g)
     for (auto& [ci, y] : separators) if (ci < (int) cards.size()) paintSeparator (g, cards[(size_t) ci], y);
     g.setColour (muted);
     g.setFont (mono (9.0f));
+    if (! pitchScale.isVisible()) return;
     const auto sr = pitchScale.getBounds();
     g.drawText ("-36", sr, Justification::centredLeft);
     g.drawText ("0 st", sr, Justification::centred);
@@ -554,63 +615,96 @@ void InspectorContent::resized()
     cards.push_back ({ x0, top, cw, y - top });
     y += cardGap;
 
-    // ---- SAMPLING
+    // the title line of a card that folds: triangle, title, then what it shows on the right
+    auto foldHead = [&] (FoldHead& f, Heading& h, int fold)
+    {
+        f.setBounds (x0, y - cardPad, cw, cardPad + 14 + (isCardOpen (fold) ? 6 : cardPad));
+        h.setBounds (ix + 12, y, h.getIdealWidth(), 14);
+        f.toFront (false);
+    };
+    auto endCard = [&] (int top2) { cards.push_back ({ x0, top2, cw, y - top2 }); y += cardGap; };
+
+    // ---- SAMPLING (folds; closed, the meter and the state stay)
     top = y;
     y += cardPad;
     {
+        foldHead (samplingFold, samplingHead, foldSampling);
         const int bw = recBadge.getIdealWidth();
         recBadge.setBounds (ix + iw - bw, y - 1, bw, 16);
-        const int titleW = samplingHead.getIdealWidth() + 8;
-        samplingHead.setBounds (ix, y, titleW, 14);
+        const int titleW = samplingHead.getIdealWidth() + 8 + 12;
         const int slotW = (int) std::ceil (textWidth (mono (9.0f), u8 ("\xe2\x97\x8f REC 0:00.0"))) + 14;
         recMeter.setBounds (ix + titleW, y + 2, iw - titleW - slotW - 8, 10);
-        y += 14 + 6;
+        y += 14;
     }
-    labelled (recSourceLbl, recSourceBox, nullptr, 52, 0, 22);
-    y += 6;
-    labelled (recStartLbl, recThreshold, &recStartVal, 52, 50, 20);
-    y += 6;
-    recBtn.setBounds (ix, y, iw, 26);
-    y += 26 + cardPad;
-    cards.push_back ({ x0, top, cw, y - top });
-    y += cardGap;
+    if (isCardOpen (foldSampling))
+    {
+        y += 6;
+        labelled (recSourceLbl, recSourceBox, nullptr, 52, 0, 22);
+        y += 6;
+        labelled (recStartLbl, recThreshold, &recStartVal, 52, 50, 20);
+        y += 6;
+        recBtn.setBounds (ix, y, iw, 26);
+        y += 26;
+    }
+    y += cardPad;
+    endCard (top);
 
-    // ---- SETTINGS & SESSIONS
+    // ---- SESSIONS (folds; closed, the session's name)
     top = y;
     y += cardPad;
-    head (settingsHead, nullptr);
-    // guide order: Session rows, Pitch Range + Grid, Background | Hide Guides, then the app's own switches
-    sessionRow.setBounds (ix, y, iw, ixi::SessionRow::idealHeight);
-    y += ixi::SessionRow::idealHeight;
-    sep();
-    pitchLbl.setBounds (ix, y, iw - 100, 16);
-    pitchVal.setBounds (ix + iw - 100, y, 100, 16);
-    y += 16;
-    pitchRange.setBounds (ix - 5, y, iw + 10, 22);
-    y += 21;
-    pitchScale.setBounds (ix, y, iw, 12);
-    y += 12 + 4;
+    foldHead (sessionsFold, sessionsHead, foldSessions);
+    { const int bw = sessionsBadge.getIdealWidth(); sessionsBadge.setBounds (ix + iw - bw, y - 1, bw, 16); }
+    y += 14;
+    if (isCardOpen (foldSessions))
     {
-        auto r = Rectangle<int> (ix, y, iw, 22);
-        gridLbl.setBounds (r.removeFromLeft (38));
-        r.removeFromLeft (6);
-        gridBox.setBounds (r.removeFromLeft (92));
-        r.removeFromLeft (6);
-        scaleBox.setBounds (r);
-        y += 22;
+        y += 6;
+        sessionRow.setBounds (ix, y, iw, ixi::SessionRow::idealHeight);
+        y += ixi::SessionRow::idealHeight;
     }
-    sep();
+    y += cardPad;
+    endCard (top);
+
+    // ---- SETTINGS (folds; closed, the scale or the grid). Guide order: Pitch Range + Grid, Background | Guides,
+    // the app's own switches, reset to default
+    top = y;
+    y += cardPad;
+    foldHead (settingsFold, settingsHead, foldSettings);
+    { const int bw = settingsBadge.getIdealWidth(); settingsBadge.setBounds (ix + iw - bw, y - 1, bw, 16); }
+    y += 14;
+    if (isCardOpen (foldSettings))
     {
-        const int half = (iw - 6) / 2;
-        bgLbl.setBounds (ix, y, 66, btnH);
-        bgBtn.setBounds (ix + 68, y + 2, 26, btnH - 4);
-        guidesBtn.setBounds (ix + iw - half, y, half, btnH);
-        y += btnH + 2;
+        y += 6;
+        pitchLbl.setBounds (ix, y, iw - 100, 16);
+        pitchVal.setBounds (ix + iw - 100, y, 100, 16);
+        y += 16;
+        pitchRange.setBounds (ix - 5, y, iw + 10, 22);
+        y += 21;
+        pitchScale.setBounds (ix, y, iw, 12);
+        y += 12 + 4;
+        {
+            auto r = Rectangle<int> (ix, y, iw, 22);
+            gridLbl.setBounds (r.removeFromLeft (38));
+            r.removeFromLeft (6);
+            gridBox.setBounds (r.removeFromLeft (92));
+            r.removeFromLeft (6);
+            scaleBox.setBounds (r);
+            y += 22;
+        }
+        sep();
+        {
+            const int half = (iw - 6) / 2;
+            bgLbl.setBounds (ix, y, 66, btnH);
+            bgBtn.setBounds (ix + 68, y + 2, 26, btnH - 4);
+            guidesBtn.setBounds (ix + iw - half, y, half, btnH);
+            y += btnH + 2;
+        }
+        row (infoRow);
+        sep();
+        resetBtn.setBounds (ix + iw - 104, y, 104, 20);
+        y += 20;
     }
-    row (infoRow);
-    y += cardPad - 4;
-    cards.push_back ({ x0, top, cw, y - top });
-    y += cardGap;
+    y += cardPad;
+    endCard (top);
     contentHeight = y;
     ignoreUnused (btnGap);
     shownAuto = ! model.flag ("autoMove");   // refresh the microphone badge at its new place

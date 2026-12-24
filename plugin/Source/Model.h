@@ -108,6 +108,9 @@ public:
     std::vector<std::unique_ptr<SampleItem>> library;
     juce::Colour background = DEFAULT_BACKGROUND;
     bool guidesVisible = false;
+    /** Folded panel cards (1 SAMPLING, 2 SESSIONS, 4 SETTINGS): plugin state only, not in the session files.
+        The first time SAMPLING and SESSIONS are closed (ixi guide §3, "Cards that fold"). */
+    int foldedCards = 1 | 2;
     bool tooltipOn = true;                   // F: hover info
     std::atomic<float> aspect { DEFAULT_ASPECT };   // field width / height, set by the editor (read by the audio thread)
 

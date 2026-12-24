@@ -67,6 +67,10 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   boxes or every box (`ALL BOXES`, amber badge, the card stays white); mixed Mute; a sample with none selected goes to every box (the owner
   changed the old "boxes without a sample" rule).
 
+- Also on `next-version-6`: cards that fold (Circles session, guide §3 / §5, owner's OK): SESSIONS and SETTINGS
+  are two cards; SAMPLING, SESSIONS, SETTINGS fold (first time the first two closed), kept in the plugin state;
+  `reset to default` is the last row of SETTINGS.
+
 ## How to build and test here
 
 ```bash

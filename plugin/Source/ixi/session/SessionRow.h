@@ -70,6 +70,9 @@ public:
 
     static constexpr int idealHeight = 22 + 4 + 20;
 
+    /** false: no "reset to default" here; it is the last row of the SETTINGS card (guide §5, 24 Dec 2026). */
+    void setResetShown (bool shown) { resetShown = shown; resetBtn.setVisible (shown); resized(); }
+
     void resized() override
     {
         auto row = getLocalBounds().removeFromTop (22);
@@ -86,7 +89,7 @@ public:
         combo.setBounds (row);
 
         auto row2 = getLocalBounds().withTrimmedTop (22 + 4).removeFromTop (20);
-        resetBtn.setBounds (row2.removeFromRight (104));
+        if (resetShown) resetBtn.setBounds (row2.removeFromRight (104));
         newBtn.setBounds (row2.removeFromLeft (84));
     }
 
@@ -99,6 +102,6 @@ private:
                      importBtn { "Import", ui::StyledButton::normal(), 10.0f };
     ui::ConfirmButton newBtn { "new session", ui::StyledButton::normal(), 10.0f },
                       resetBtn { "reset to default", ui::StyledButton::danger(), 10.0f };
-    bool updating = false;
+    bool updating = false, resetShown = true;
 };
 } // namespace ixi

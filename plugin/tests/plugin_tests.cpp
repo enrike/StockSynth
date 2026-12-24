@@ -280,6 +280,26 @@ struct Runner : private Timer
                     check (! st.toString().contains ("fullScreen"), "full screen is not saved");
                     m.setPlaying (true);   // as the steps below expect
                 }
+                // ---- cards that fold (ixi guide §3)
+                {
+                    auto& c = editor->getInspector().content;
+                    check (! c.isCardOpen (1) && ! c.isCardOpen (2) && c.isCardOpen (4),
+                           "first time: SAMPLING and SESSIONS closed, SETTINGS open");
+                    check (! c.sessionRow.isVisible(), "SESSIONS closed: its rows are hidden");
+                    const int h0 = c.idealHeight();
+                    c.toggleCard (2);
+                    check (c.sessionRow.isVisible() && c.idealHeight() > h0, "a click on the title opens SESSIONS");
+                    c.toggleCard (1);
+                    c.toggleCard (4);
+                    editor->getInspector().resized();
+                    snapshot ("folds_mixed.png");
+                    m.toggleRecorder();
+                    check (c.isCardOpen (1), "R does not change the cards");
+                    m.toggleRecorder();
+                    c.toggleCard (1); c.toggleCard (2); c.toggleCard (4);
+                    check (m.foldedCards == (1 | 2), "back to the first state");
+                    check (! JSON::toString (m.toSessionJson()).contains ("folded"), "the folds are not in the session files");
+                }
                 editor->keyPressed (KeyPress ('g', {}, 'g'));
                 editor->keyPressed (KeyPress ('h', {}, 'h'));
                 check (editor->getHelp().isVisible(), "H opens the help");
@@ -443,7 +463,9 @@ struct Runner : private Timer
                 // ---- plugin state round trip
                 m.setParam ("range", 200.0f);
                 m.background = Colour (0xff334455);
+                m.foldedCards = 4;
                 proc->getStateInformation (state);
+                m.foldedCards = 1 | 2;
                 proc2 = std::make_unique<StockSynthProcessor>();
                 proc2->prepareToPlay (44100, 256);
                 proc2->setStateInformation (state.getData(), (int) state.getSize());
@@ -456,6 +478,7 @@ struct Runner : private Timer
                 check (std::abs (m2.param ("range") - 200.0f) < 0.01f, "state: range");
                 check (m2.isPlaying(), "state: play");
                 check (m2.background == Colour (0xff334455), "state: background");
+                check (m2.foldedCards == 4, "state: the folded cards");
                 check (m2.store.sessions.count ("stocksynth-test.json") == 1, "state: the session menu");
                 check (m2.micPosition().getDistanceFrom (m.micPosition()) < 1e-3f, "state: microphone");
                 bool samples = true;
