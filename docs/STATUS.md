@@ -76,12 +76,13 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
 - Also on `next-version-6`: background image (guide §3, owner's OK): SETTINGS Image / Amount / Fit, dropped PNG /
   JPG, linked in the sessions like the samples (old sessions with a copy still open). Tests in `plugin_tests`.
 
-- **Where it stands (24 Dec 2026, end of day):** `next-version-6` holds full screen (guide templates), the BOXES
-  card scope, cards that fold and the background image, all tested here; the owner has not tried the last two
-  yet. Next: bring the app in line with the guide's main (3ed4656): copy "The common line comes first" into
-  CLAUDE.md, copy `templates/session/SessionStore.h` and `SessionRow.h` unchanged (drop `setResetShown`), send
-  `MixedToggle` and `FoldHead` to the guide session as proposals; then merge, and the four presets on a
-  `session-presets` branch (applySessionJson must keep each box's sample when a session has no `samples`).
+- **Where it stands (24 Dec 2026, night):** `next-version-6` (not merged) is in line with guide 83406f6 except the
+  presets: full screen, BOXES scope, cards that fold, background image (linked), SAMPLING Gain per source, sliders
+  pixel by pixel, session templates unchanged, CLAUDE.md common line. check-guide.sh only flags `PitchGrid.h`
+  (waits, SYNC row 13). The owner has tried only up to the folding cards (build of 1d0b0b5). Next: the four presets
+  on a `session-presets` branch (guide §5; `applySessionJson` must keep each box's sample and the background image
+  when a session has no `samples` / `image`), the owner listens to them, then merge. MixedToggle and FoldHead
+  were sent to the guide session as proposals.
 
 ## How to build and test here
 
