@@ -102,6 +102,17 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
   `templates/session/SessionStore.h` writes every session whole: note for the guide. The cached layer has the
   field's size in logical pixels (as the guides were), not the display scale.
 
+## SAMPLING Gain and sliders pixel by pixel (2026-12-24, guide 83406f6)
+
+- Gain per source as the guide (§6), plugin state (`recGain_<source>`), ramped over a block. Every default is 0 dB:
+  StockSynth's own loss is 0 dB (a box in the microphone's centre plays at gain 1, master 0 dB, the centre pan
+  leaves a stereo sample as it is). A mono sample loses 3 dB at the centre pan, but an Output recording is stereo,
+  so sampling the output again and again keeps its level.
+- Sliders pixel by pixel (§3): Start at and Amount are continuous (shown in whole dB / %), Gain 0.1 dB as the
+  guide; Range keeps steps of 1 (60..254 over ~210 px), Pitch Range whole semitones (natural step). Gain and Start
+  at are the only sliders in a row: 1 px apart.
+- Background image still copied, not linked: guide row 14 (linked) is next.
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

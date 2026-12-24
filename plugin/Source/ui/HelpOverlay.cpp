@@ -35,6 +35,7 @@ SOUND
 SAMPLING
 - Records a sound into the library. Source: Input 1, Input 2, Input 1+2 (stereo), StockSynth output (after the master Vol) or Input + StockSynth output. Inputs 1 and 2 make mono samples, the rest stereo.
 - The inputs are the ones chosen in Options > Audio/MIDI Settings. In a plugin the host has to give StockSynth an audio input (not every host does it for an instrument); StockSynth output can always be recorded. The input is never heard through StockSynth.
+- Gain (-24 to +24 dB, double-click: 0 dB) sets the level of what is recorded; each source keeps its own. The meter and Start at show the sound after it.
 - Start at (off when all the way left) waits until the sound reaches that level (the amber mark on the meter).
 - Sample (or R) starts, and again stops. Each recording is saved at once as Music/StockSynth/recordings/rec-001.wav, rec-002.wav... (32-bit float), added to the library and given to the selected boxes (or to every box when none is selected). Recordings stop by themselves after 1 minute.
 

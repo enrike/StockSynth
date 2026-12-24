@@ -229,12 +229,18 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     recSourceBox.setTooltip ("What to record: an input of the sound card (in a plugin, of the host), StockSynth's output or both");
     recSourceBox.onChange = [this] { if (! updating) model.setRecSource ((RecSource) recSourceBox.getSelectedItemIndex()); };
     recStartLbl.setText ("Start at");
-    recThreshold.setRange (kRecThresholdOff, 0.0, 1.0);
+    recThreshold.setRange (kRecThresholdOff, 0.0, 0.0);   // pixel by pixel (guide §3); shown in whole dB
     recThreshold.setTooltip ("Wait until the sound reaches this level (all the way left = start at once)");
     recThreshold.onValueChange = [this] { if (! updating) model.setRecThresholdDb ((float) recThreshold.getValue()); };
     recBtn.setTooltip ("Start / stop sampling (R): saved to Music/StockSynth/recordings and added to the library");
     recBtn.onClick = [this] { model.toggleRecorder(); };
-    add ({ &recSourceLbl, &recSourceBox, &recStartLbl, &recThreshold, &recStartVal, &recBtn });
+    recGainLbl.setText ("Gain");
+    recGain.setRange (SampleRecorder::kMinGainDb, SampleRecorder::kMaxGainDb, 0.1);
+    recGain.setDoubleClickReturnValue (true, 0.0);
+    recGain.setTooltip ("Level of what is recorded, for this source (each source keeps its own). The meter and Start at "
+                        "show it after the gain. Double-click: 0 dB");
+    recGain.onValueChange = [this] { if (! updating) model.setRecGainDb ((float) recGain.getValue()); };
+    add ({ &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recStartLbl, &recThreshold, &recStartVal, &recBtn });
 
     // ---------------- SESSIONS, SETTINGS (ixi template); SAMPLING, SESSIONS and SETTINGS fold
     add ({ &sessionsHead, &settingsHead, &sessionsBadge, &settingsBadge, &resetBtn });
@@ -281,7 +287,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     imageClearBtn.setTooltip ("Remove the image");
     imageClearBtn.onClick = [this] { model.clearBackgroundImage(); };
     amountLbl.setText ("Amount");
-    amountSlider.setRange (0, 100, 1);
+    amountSlider.setRange (0, 100, 0.0);              // pixel by pixel (guide §3); shown in whole %
     amountSlider.setDoubleClickReturnValue (true, Model::kDefaultImageAmount * 100.0);
     amountSlider.setTooltip ("How much of the image is seen over the background colour. Double-click: 35 %");
     amountSlider.onValueChange = [this] { if (! updating) model.setImageAmount ((float) amountSlider.getValue() / 100.0f); };
@@ -336,7 +342,8 @@ void InspectorContent::applyFolds()
 {
     shownFolded = model.foldedCards;
     const bool sampling = isCardOpen (foldSampling), sessions = isCardOpen (foldSessions), settings = isCardOpen (foldSettings);
-    for (auto* c : std::initializer_list<Component*> { &recSourceLbl, &recSourceBox, &recStartLbl, &recThreshold, &recStartVal, &recBtn })
+    for (auto* c : std::initializer_list<Component*> { &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal,
+                                                       &recStartLbl, &recThreshold, &recStartVal, &recBtn })
         c->setVisible (sampling);
     sessionRow.setVisible (sessions);
     for (auto* c : std::initializer_list<Component*> { &pitchLbl, &pitchVal, &pitchRange, &pitchScale, &gridLbl, &gridBox, &scaleBox,
@@ -425,7 +432,7 @@ void InspectorContent::syncFromModel()
     String nm = bi.isValid() ? bi.name : String ("Load Image");
     if (nm.length() > 26) nm = nm.substring (0, 25) + u8 ("\xe2\x80\xa6");
     imageBtn.setButtonText (nm);
-    amountSlider.setValue (std::round (bi.amount * 100.0f), dontSendNotification);
+    amountSlider.setValue (bi.amount * 100.0f, dontSendNotification);
     amountVal.setText (String (roundToInt (bi.amount * 100.0f)) + " %");
     fitSeg.setSelected (bi.crop ? 1 : 0);
     if (bi.isValid() != shownImage)
@@ -485,6 +492,9 @@ void InspectorContent::syncRecorder()
     const float thr = model.recThresholdDb();
     recThreshold.setValue (thr, dontSendNotification);
     recStartVal.setText (thr <= kRecThresholdOff + 0.5f ? String ("off") : String (roundToInt (thr)) + " dB");
+    const float gdb = model.recGainDb();
+    recGain.setValue (gdb, dontSendNotification);
+    recGainVal.setText ((gdb > 0.04f ? "+" : "") + String (gdb, 1) + " dB");
     lastRecTick = 0;
     tick();
 }
@@ -682,6 +692,8 @@ void InspectorContent::resized()
         y += 6;
         labelled (recSourceLbl, recSourceBox, nullptr, 52, 0, 22);
         y += 6;
+        labelled (recGainLbl, recGain, &recGainVal, 52, 50, 20);
+        y += 1;   // sliders in a row: 1 px apart (guide §3)
         labelled (recStartLbl, recThreshold, &recStartVal, 52, 50, 20);
         y += 6;
         recBtn.setBounds (ix, y, iw, 26);

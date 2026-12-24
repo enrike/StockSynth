@@ -50,6 +50,9 @@ void SampleRecorder::process (const float* outL, const float* outR, int n)
     const auto src = (RecSource) (st == (int) State::Idle ? source.load (std::memory_order_relaxed)
                                                            : recSource.load (std::memory_order_relaxed));
     const bool stereo = st == (int) State::Idle ? sourceIsStereo (src) : recChannels.load() == 2;
+    const float targetGain = Decibels::decibelsToGain (jlimit (kMinGainDb, kMaxGainDb,
+                                                         gainDb[(size_t) jlimit (0, kNumRecSources - 1, (int) src)].load (std::memory_order_relaxed)));
+    const float gainStep = (targetGain - curGain) / (float) n;
     const float* in0 = inScratch.getReadPointer (0);
     const float* in1 = inScratch.getReadPointer (numIn >= 2 ? 1 : 0);
 
@@ -74,6 +77,8 @@ void SampleRecorder::process (const float* outL, const float* outR, int n)
                 case RecSource::Output:          l = outL[k]; r = outR[k]; break;
                 case RecSource::InputPlusOutput: l = a + outL[k]; r = b + outR[k]; break;
             }
+            curGain += gainStep;
+            l *= curGain; r *= curGain;
             s0[i] = l; s1[i] = r;
             p0 = std::max (p0, std::abs (l));
             p1 = std::max (p1, std::abs (r));
@@ -119,6 +124,7 @@ void SampleRecorder::process (const float* outL, const float* outR, int n)
             }
         }
     }
+    curGain = targetGain;   // exactly, after the ramp
 }
 
 void SampleRecorder::write (const float* const* chans, int n)

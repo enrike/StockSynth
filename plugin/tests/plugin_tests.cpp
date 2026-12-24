@@ -303,6 +303,28 @@ struct Runner : private Timer
                     check (m.foldedCards == (1 | 2), "back to the first state");
                     check (! JSON::toString (m.toSessionJson()).contains ("folded"), "the folds are not in the session files");
                 }
+                // ---- SAMPLING Gain, one value per source (ixi guide §6)
+                {
+                    const auto before = m.recSource();
+                    m.setRecSource (RecSource::Output);
+                    check (std::abs (m.recGainDb()) < 1e-6f, "Gain: StockSynth output defaults to 0 dB (its own loss)");
+                    m.setRecGainDb (6.04f);
+                    m.setRecSource (RecSource::Input1);
+                    m.setRecGainDb (-3.0f);
+                    m.setRecSource (RecSource::Output);
+                    check (std::abs (m.recGainDb() - 6.0f) < 1e-4f, "Gain: each source keeps its own (0.1 dB steps)");
+                    // what the meter sees is after the gain: +6 dB on a known output
+                    float l = 0, r = 0;
+                    m.recorder.takePeaks (l, r);
+                    std::vector<float> ones (256, 0.25f);
+                    m.recorder.process (ones.data(), ones.data(), 256);
+                    m.recorder.process (ones.data(), ones.data(), 256);
+                    m.recorder.takePeaks (l, r);
+                    check (std::abs (l - 0.25f * Decibels::decibelsToGain (6.0f)) < 0.01f,
+                           "Gain is applied before the meter (" + String (l, 3) + ")");
+                    m.setRecGainDb (0.0f);
+                    m.setRecSource (before);
+                }
                 // ---- background image (ixi guide §3)
                 {
                     Image big (Image::RGB, 2400, 1200, true);
@@ -501,6 +523,7 @@ struct Runner : private Timer
                 m.setParam ("range", 200.0f);
                 m.background = Colour (0xff334455);
                 m.foldedCards = 4;
+                m.recorder.gainDb[(size_t) RecSource::InputPlusOutput] = -4.5f;
                 {
                     // two sessions of the list with the same image: the state keeps it once
                     const ScopedLock sl (m.store.lock);
@@ -530,6 +553,7 @@ struct Runner : private Timer
                 check (m2.isPlaying(), "state: play");
                 check (m2.background == Colour (0xff334455), "state: background");
                 check (m2.foldedCards == 4, "state: the folded cards");
+                check (std::abs (m2.recorder.gainDb[(size_t) RecSource::InputPlusOutput].load() + 4.5f) < 1e-4f, "state: SAMPLING Gain per source");
                 check (m2.store.sessions.count ("stocksynth-test.json") == 1, "state: the session menu");
                 check (m2.bgImage.isValid() && m2.bgImage.name == "score.png", "state: the background image");
                 check (m2.store.sessions.count ("img-b.json") == 1

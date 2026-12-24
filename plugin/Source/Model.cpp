@@ -669,6 +669,12 @@ void Model::setRecThresholdDb (float db)
     notifyRecorder();
 }
 
+void Model::setRecGainDb (float db)
+{
+    recorder.gainDb[(size_t) recSource()] = jlimit (SampleRecorder::kMinGainDb, SampleRecorder::kMaxGainDb, std::round (db * 10.0f) / 10.0f);
+    notifyRecorder();
+}
+
 void Model::toggleRecorder()
 {
     if (isRecorderActive()) stopRecorder(); else startRecorder();
@@ -1108,6 +1114,8 @@ ValueTree Model::toValueTree() const
     ValueTree v ("MODEL");
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
     v.setProperty ("recThreshold", recThresholdDb(), nullptr);
+    for (int i = 0; i < kNumRecSources; ++i)   // SAMPLING settings are plugin state, not session data
+        v.setProperty ("recGain_" + String (kRecSourceIds[i]), recorder.gainDb[(size_t) i].load(), nullptr);
     ImageMap images;
     const var current = toSessionJson();
     takeImageData (current, images);
@@ -1140,6 +1148,9 @@ void Model::fromValueTree (const ValueTree& v)
     }
     recorder.thresholdDb = jlimit (kRecThresholdOff, 0.0f, (float) (double) v.getProperty ("recThreshold", kRecThresholdOff));
     foldedCards = jlimit (0, 7, (int) v.getProperty ("foldedCards", 1 | 2));
+    for (int i = 0; i < kNumRecSources; ++i)
+        recorder.gainDb[(size_t) i] = jlimit (SampleRecorder::kMinGainDb, SampleRecorder::kMaxGainDb,
+                                              (float) (double) v.getProperty ("recGain_" + String (kRecSourceIds[i]), SampleRecorder::defaultGainDb (i)));
     notifyRecorder();
     ImageMap images;
     const var imageList = JSON::parse (v["images"].toString());   // kept alive while it is read

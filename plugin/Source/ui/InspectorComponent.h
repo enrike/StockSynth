@@ -225,6 +225,8 @@ private:
     ixi::ui::Badge recBadge;
     RecMeter recMeter;
     Txt recSourceLbl, recStartLbl, recStartVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    Txt recGainLbl, recGainVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     juce::ComboBox recSourceBox;
     juce::Slider recThreshold { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     Btn recBtn { {}, Btn::danger(), 12.0f };
