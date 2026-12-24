@@ -53,6 +53,13 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   (`scripts/tsan-build.sh . build-tsan stocksynth_plugin_tests_artefacts/RelWithDebInfo/stocksynth_plugin_tests`):
   all tests pass, 0 reports.
 
+- v0.2.1 released. Branch `next-version-6`: full screen (Circles session, shared rule, ixi guide §3, owner's OK):
+  "Full Screen" button after Hide Panel (hidden when the bar has no room), V and F11; only the field; a toast on
+  entering; "Exit Full Screen" at the top right while the pointer is within 60 px of the top; Esc first puts a
+  carried microphone down, then leaves, never stops the sound there; not saved. Standalone:
+  `Desktop::setKioskModeComponent` on the window (tried here under Xvfb + openbox: the window goes to 1600x1000
+  and back to its bounds); plugin: the field fills the editor. Tests in `plugin_tests`.
+
 ## How to build and test here
 
 ```bash

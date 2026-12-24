@@ -116,7 +116,9 @@ TopBar::TopBar (StockSynthProcessor& p)
     panelBtn.setTooltip ("Show or hide the right panel");
     panelBtn.setIcon (ixi::ui::panelIcon);
     panelBtn.onClick = [this] { if (onToggleInspector) onToggleInspector(); };
-    for (auto* b : { &recBtn, &helpBtn, &panelBtn }) addAndMakeVisible (*b);
+    fullBtn.setTooltip ("Only the field, without the top bar and the panel (V or F11). Esc comes back");
+    fullBtn.onClick = [this] { if (onFullScreen) onFullScreen(); };
+    for (auto* b : { &recBtn, &helpBtn, &panelBtn, &fullBtn }) addAndMakeVisible (*b);
     updatePeakButtons();
 }
 
@@ -218,10 +220,14 @@ void TopBar::resized()
 {
     auto r = getLocalBounds().reduced (14, 0).withTrimmedBottom (1);
     auto place = [&] (Component& c, int w, int ch = 26) { c.setBounds (r.removeFromRight (w).withSizeKeepingCentre (w, ch)); r.removeFromRight (8); };
+    // Full Screen after Hide Panel, hidden when the bar has no room for it (ixi guide §3)
+    const int mw = 66 + 124 + 2 * 66 + 22 + 76 + 54 + 7 * 6;
+    const int fullW = 96, others = 104 + 52 + 128 + mw + 78 + 5 * 8, leftW = 142 + logo.idealWidth() + 12;
+    fullBtn.setVisible (r.getWidth() - others - leftW >= fullW + 8);
+    if (fullBtn.isVisible()) place (fullBtn, fullW);
     place (panelBtn, 104);
     place (helpBtn, 52);
     place (recBtn, 128);
-    const int mw = 66 + 124 + 2 * 66 + 22 + 76 + 54 + 7 * 6;
     masterBox = r.removeFromRight (mw).withSizeKeepingCentre (mw, 32);
     r.removeFromRight (8);
     auto m = masterBox.reduced (6, 0);

@@ -71,6 +71,13 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - Not applied: host gestures left open by a cancelled drag (§10): StockSynth opens and closes each gesture in the
   same call (`Model::setParam`), so no drag keeps one open.
 
+## Full screen (2026-12-24)
+
+- As the guide (§3). Esc order in full screen: close Help, put a carried microphone down, leave full screen; the
+  sound is never stopped there. Note for the guide: JUCE's `Desktop::setKioskModeComponent (window, false)` works
+  for the standalone (tried under Xvfb + openbox: full screen and back to the same bounds);
+  `MaximiseButton::remember` is skipped while in full screen.
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

@@ -19,6 +19,10 @@ StockSynthEditor::StockSynthEditor (StockSynthProcessor& p)
 
     topBar.onHelp = [this] { help.setVisible (! help.isVisible()); if (help.isVisible()) help.toFront (false); };
     topBar.onToggleInspector = [this] { toggleInspector(); };
+    topBar.onFullScreen = [this] { setFullScreenMode (true); };
+    exitFullBtn.setTooltip ("Back to the top bar and the panel (Esc, V or F11)");
+    exitFullBtn.onClick = [this] { setFullScreenMode (false); };
+    addChildComponent (exitFullBtn);
     auto& c = inspector.content;
     c.onToggleGuides = [this] { toggleGuides(); };
     c.onLoadSamples = [this] { chooseSamples(); };
@@ -61,6 +65,14 @@ void StockSynthEditor::paintOverChildren (Graphics& g)
 void StockSynthEditor::resized()
 {
     auto r = getLocalBounds();
+    if (fullScreen)   // only the field (ixi guide §3), with the way out at the top right
+    {
+        field.setBounds (r);
+        exitFullBtn.setBounds (r.getRight() - 140, 10, 130, 26);
+        help.setBounds (r);
+        if (toastView.isVisible()) toastView.placeIn (field.getBounds());
+        return;
+    }
     topBar.setBounds (r.removeFromTop (44));
     if (inspectorVisible)
     {
@@ -81,6 +93,23 @@ void StockSynthEditor::toggleInspector()
     resized();
 }
 
+void StockSynthEditor::setFullScreenMode (bool on)
+{
+    if (on == fullScreen) return;
+    fullScreen = on;   // not saved: the app always opens with its controls
+    topBar.setVisible (! on);
+    inspector.setVisible (! on && inspectorVisible);
+    exitFullBtn.setVisible (false);
+    // standalone: the real full screen (the window's restore size is kept by JUCE, and MaximiseButton does not
+    // record bounds meanwhile); in a plugin the window belongs to the host: the field only fills it
+    if (proc.wrapperType == AudioProcessor::wrapperType_Standalone)
+        if (auto* window = findParentComponentOfClass<DocumentWindow>())
+            Desktop::getInstance().setKioskModeComponent (on ? window : nullptr, false);
+    resized();
+    if (on) toast (ixi::ui::u8 ("Full screen \xc2\xb7 Esc or V: back"));
+    grabKeyboardFocus();
+}
+
 void StockSynthEditor::toggleGuides()
 {
     proc.model.guidesVisible = ! proc.model.guidesVisible;
@@ -91,7 +120,14 @@ void StockSynthEditor::timerCallback()
 {
     topBar.tick();
     inspector.content.tick();
-    maximise.remember (*this);
+    if (! fullScreen) maximise.remember (*this);
+    else
+    {
+        // "Exit Full Screen" only while the pointer is near the top and nothing is dragged
+        const auto mp = getMouseXYRelative();
+        const bool show = getLocalBounds().contains (mp) && mp.y < 60 && ! ModifierKeys::currentModifiers.isAnyMouseButtonDown();
+        if (show != exitFullBtn.isVisible()) { exitFullBtn.setVisible (show); if (show) exitFullBtn.toFront (false); }
+    }
     keyStateChanged (false);
     if (! focusedOnce && isShowing())   // once: the keys work without clicking first
     {
@@ -115,11 +151,19 @@ bool StockSynthEditor::keyPressed (const KeyPress& k)
     {
         if (help.isVisible()) { help.setVisible (false); return true; }
         unfocusAllComponents();
+        // in full screen, Esc first puts a carried microphone down, then leaves; it never cuts the sound there
+        if (fullScreen)
+        {
+            if (model.micCarried) { const auto m = model.micPosition(); model.putDownMic (m.x, m.y); }
+            else setFullScreenMode (false);
+            return true;
+        }
         if (model.micCarried) { const auto m = model.micPosition(); model.putDownMic (m.x, m.y); }
         model.setPlaying (false);      // every sound fades out (as Space)
         return true;
     }
     if (dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr && ! help.isVisible()) return false;
+    if (k.isKeyCode (KeyPress::F11Key)) { setFullScreenMode (! fullScreen); return true; }
     const juce_wchar ch = CharacterFunctions::toLowerCase (k.getTextCharacter());
     if (help.isVisible())
     {
@@ -150,6 +194,7 @@ bool StockSynthEditor::keyPressed (const KeyPress& k)
     switch (ch)
     {
         case 'h': case '?': help.setVisible (true); help.toFront (false); return true;
+        case 'v': setFullScreenMode (! fullScreen); return true;
         case '1': case '2': case '3':
         {
             const int m = (int) (ch - '1');

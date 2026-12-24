@@ -226,6 +226,29 @@ struct Runner : private Timer
                     shot (-12, 12, 3, "guides_12_harmonic.png");
                     shot (-12, 12, 0, "guides_12_off.png");
                 }
+                // ---- full screen (ixi guide §3): only the field; Esc leaves without stopping the sound
+                {
+                    m.setPlaying (true);
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    check (editor->isFullScreenMode() && ! editor->getTopBar().isVisible() && ! editor->getInspector().isVisible()
+                           && field.getBounds() == editor->getLocalBounds(), "V: full screen, only the field");
+                    check (editor->getToast().isVisible(), "full screen: a toast says how to leave");
+                    snapshot ("full_screen.png");
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                    check (! editor->isFullScreenMode() && editor->getTopBar().isVisible() && editor->getInspector().isVisible(),
+                           "Esc leaves full screen");
+                    check (m.isPlaying(), "Esc leaving full screen does not stop the sound");
+                    editor->keyPressed (KeyPress (KeyPress::F11Key));
+                    check (editor->isFullScreenMode(), "F11: full screen");
+                    editor->keyPressed (KeyPress (KeyPress::F11Key));
+                    check (! editor->isFullScreenMode() && field.getY() == 44, "F11 again: back, field under the top bar");
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                    check (! m.isPlaying(), "Esc outside full screen stops (as before)");
+                    MemoryBlock st;
+                    proc->getStateInformation (st);
+                    check (! st.toString().contains ("fullScreen"), "full screen is not saved");
+                    m.setPlaying (true);   // as the steps below expect
+                }
                 editor->keyPressed (KeyPress ('g', {}, 'g'));
                 editor->keyPressed (KeyPress ('h', {}, 'h'));
                 check (editor->getHelp().isVisible(), "H opens the help");

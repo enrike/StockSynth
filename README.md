@@ -149,7 +149,8 @@ the first time (see Install).
 * **Pitch** in semitones with an adjustable range and the common pitch Grid; it follows a box while it moves
   (the original changed it only when the box was dropped). Pitch off now plays the sample as it is.
 * **Keys**: Space plays / stops (as Slicer), 1 / 2 / 3 choose the mode, A Auto move, R = Sampling (as the other
-  ixi apps); M (microtones) and D (delete, which did nothing) are gone. Esc stops.
+  ixi apps), V / F11 full screen (only the field); M (microtones) and D (delete, which did nothing) are gone.
+  Esc stops (in full screen, the first Esc only leaves it).
 * Sets ("displays") become sessions (`.json` files). A loaded or recorded sample goes to the selected boxes.
 * Bugs of the original fixed: only 8 of the 16 boxes could sound at the same time; the boxes of a dragged group
   could end outside the stage; a carried microphone fought with Auto move; boxes near the bottom kept a stale

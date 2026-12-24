@@ -46,6 +46,7 @@ SETTINGS & SESSIONS, TOP BAR
 - new session (click twice): the boxes back in their grid with no sample, the microphone in the centre, default settings; the samples and the menu are kept. reset to default (click twice): every setting back to default; boxes, samples and sessions are kept.
 - The plugin state saved by your DAW includes the boxes, the microphone and the sample paths, which are reloaded automatically.
 - Top bar: Play / Stop; boxes sounding; L/R meters in dBFS with peak values (red above 0 dB, click to reset); master Vol; Rec WAV records the master output (24-bit stereo) to Music/StockSynth until you press Stop Rec.
+- Full Screen (V or F11) leaves only the field, to play live, project or record video; the sound goes on. Esc, V or F11 come back (Esc does not stop the sound there); move the pointer to the top for "Exit Full Screen". In a plugin the field fills the plugin window.
 - Standalone app: Options only has the audio settings; use Session to save and load.
 
 SHORTCUTS
@@ -58,8 +59,9 @@ A ..................... Auto move on / off
 P / X ................. Pan / pitch on or off
 F ..................... Info tooltip on / off
 G ..................... Show / hide guides
+V / F11 ............... Full screen: only the field (Esc, V or F11: back)
 R ..................... Sampling on / off
-Esc ................... Close this help / stop (Play off)
+Esc ................... Close this help / leave full screen / stop (Play off)
 H / ? ................. This help
 
 StockSynth was first made by ixi software in 2004 (Macromedia Director); this is its JUCE version, by www.ixi-audio.net.
