@@ -9,6 +9,7 @@
 #include "ui/HelpOverlay.h"
 #include "ixi/ui/Toast.h"
 #include "ixi/standalone/MaximiseButton.h"
+#include "ixi/standalone/FullScreen.h"
 
 class StockSynthEditor : public juce::AudioProcessorEditor,
                          public juce::FileDragAndDropTarget,
@@ -64,7 +65,7 @@ private:
     juce::File lastSessionDir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
 
     bool inspectorVisible = true, dragging = false, focusedOnce = false, fullScreen = false;
-    bool spaceDown = false;
+    bool spaceDown = false, vDown = false;   // held keys: the auto-repeat does not toggle again
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StockSynthEditor)
 };

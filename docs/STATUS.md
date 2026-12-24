@@ -57,8 +57,11 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   "Full Screen" button after Hide Panel (hidden when the bar has no room), V and F11; only the field; a toast on
   entering; "Exit Full Screen" at the top right while the pointer is within 60 px of the top; Esc first puts a
   carried microphone down, then leaves, never stops the sound there; not saved. Standalone:
-  `Desktop::setKioskModeComponent` on the window (tried here under Xvfb + openbox: the window goes to 1600x1000
-  and back to its bounds); plugin: the field fills the editor. Tests in `plugin_tests`.
+  the guide's `templates/standalone/FullScreen.*` (from Slicer: _NET_WM_STATE_FULLSCREEN on Linux, then JUCE's kiosk
+  mode; the window leaves full screen before it is closed), `MaximiseButton.h` and `StandaloneApp.cpp` updated; V held
+  does not toggle again. `scripts/full-screen-check.sh` passes with openbox and KWin (fake panel hidden in full
+  screen, sizes back, the saved position the normal one); not tried on macOS, Windows or several displays. Plugin: the
+  field fills the editor. Tests in `plugin_tests`.
 
 - Also on `next-version-6`: what the BOXES card acts on (Circles session, ixi guide §3, owner's OK): the selected
   boxes or every box (`ALL BOXES`, amber badge, the card stays white); mixed Mute; a sample with none selected goes to every box (the owner

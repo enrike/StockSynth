@@ -100,11 +100,9 @@ void StockSynthEditor::setFullScreenMode (bool on)
     topBar.setVisible (! on);
     inspector.setVisible (! on && inspectorVisible);
     exitFullBtn.setVisible (false);
-    // standalone: the real full screen (the window's restore size is kept by JUCE, and MaximiseButton does not
-    // record bounds meanwhile); in a plugin the window belongs to the host: the field only fills it
-    if (proc.wrapperType == AudioProcessor::wrapperType_Standalone)
-        if (auto* window = findParentComponentOfClass<DocumentWindow>())
-            Desktop::getInstance().setKioskModeComponent (on ? window : nullptr, false);
+    // standalone: the real full screen (ixi guide templates/standalone/FullScreen.h); in a plugin the window belongs
+    // to the host: the field only fills it
+    ixi::setWindowFullScreen (*this, proc.wrapperType, on);
     resized();
     if (on) toast (ixi::ui::u8 ("Full screen \xc2\xb7 Esc or V: back"));
     grabKeyboardFocus();
@@ -140,6 +138,7 @@ void StockSynthEditor::timerCallback()
 bool StockSynthEditor::keyStateChanged (bool)
 {
     if (spaceDown && ! isKeyReallyDown (' ')) spaceDown = false;
+    if (vDown && ! isKeyReallyDown ('v')) vDown = false;
     return false;
 }
 
@@ -194,7 +193,11 @@ bool StockSynthEditor::keyPressed (const KeyPress& k)
     switch (ch)
     {
         case 'h': case '?': help.setVisible (true); help.toFront (false); return true;
-        case 'v': setFullScreenMode (! fullScreen); return true;
+        case 'v':
+            if (vDown) return true;   // held down: the key repeat does not toggle again
+            vDown = true;
+            setFullScreenMode (! fullScreen);
+            return true;
         case '1': case '2': case '3':
         {
             const int m = (int) (ch - '1');

@@ -76,9 +76,8 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 ## Full screen (2026-12-24)
 
 - As the guide (§3). Esc order in full screen: close Help, put a carried microphone down, leave full screen; the
-  sound is never stopped there. Note for the guide: JUCE's `Desktop::setKioskModeComponent (window, false)` works
-  for the standalone (tried under Xvfb + openbox: full screen and back to the same bounds);
-  `MaximiseButton::remember` is skipped while in full screen.
+  sound is never stopped there. The window side is the guide's `FullScreen.h/.cpp` (Slicer, guide #38): JUCE's kiosk
+  mode alone only resized the window on Linux (a first version here missed it: the check had no desktop panel).
 
 ## What the BOXES card acts on (2026-12-24)
 

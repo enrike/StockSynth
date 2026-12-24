@@ -57,6 +57,7 @@ set(STOCKSYNTH_SOURCES
     plugin/Source/dsp/StockEngine.cpp
     plugin/Source/SampleRecorder.cpp
     plugin/Source/Model.cpp
+    plugin/Source/ixi/standalone/FullScreen.cpp
     plugin/Source/PluginProcessor.cpp
     plugin/Source/PluginEditor.cpp
     plugin/Source/ui/TopBar.cpp
