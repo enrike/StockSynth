@@ -98,12 +98,23 @@ void FieldComponent::paintGuides (Graphics& g)
     const auto p = model.engineParams();
     const String key = String (getWidth()) + "x" + String (getHeight()) + "|" + model.background.toString() + "|"
                      + String ((int) model.guidesVisible) + String ((int) p.pitchOn) + String ((int) p.panOn) + "|"
-                     + String (p.pitchMin) + ":" + String (p.pitchMax) + ":" + String ((int) p.pitchGrid) + ":" + String (p.scale);
+                     + String (p.pitchMin) + ":" + String (p.pitchMax) + ":" + String ((int) p.pitchGrid) + ":" + String (p.scale)
+                     + "|" + model.bgImage.id + ":" + String (model.bgImage.amount, 3) + ":" + String ((int) model.bgImage.crop);
     if (guides.isValid() && key == guidesKey) { g.drawImageAt (guides, 0, 0); return; }
     guidesKey = key;
     guides = Image (Image::RGB, std::max (1, getWidth()), std::max (1, getHeight()), false);
     Graphics gg (guides);
     gg.fillAll (model.background);
+    // the user's background image, mixed with the colour by Amount (ixi guide §3): drawn once into this cached layer
+    if (const auto& bi = model.bgImage; bi.isValid() && bi.amount > 0.0f)
+    {
+        gg.setImageResamplingQuality (Graphics::highResamplingQuality);
+        gg.setOpacity (bi.amount);
+        const auto area = getLocalBounds().toFloat();
+        if (bi.crop) gg.drawImage (bi.image, area, RectanglePlacement::centred | RectanglePlacement::fillDestination);
+        else         gg.drawImage (bi.image, area, RectanglePlacement::stretchToFit);
+        gg.setOpacity (1.0f);
+    }
     if (! model.guidesVisible) { g.drawImageAt (guides, 0, 0); return; }
 
     const float W = (float) getWidth(), H = (float) getHeight();

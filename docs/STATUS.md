@@ -71,6 +71,9 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   are two cards; SAMPLING, SESSIONS, SETTINGS fold (first time the first two closed), kept in the plugin state;
   `reset to default` is the last row of SETTINGS.
 
+- Also on `next-version-6`: background image (guide §3, owner's OK): SETTINGS Image / Amount / Fit, dropped PNG /
+  JPG, a copy in the sessions, kept once in the plugin state. Tests in `plugin_tests`.
+
 ## How to build and test here
 
 ```bash

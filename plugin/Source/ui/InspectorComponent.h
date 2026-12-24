@@ -95,7 +95,7 @@ public:
     void syncFromModel();
     void syncParams();
     int idealHeight() const { return contentHeight; }
-    std::function<void()> onToggleGuides, onLoadSamples, onSaveSession, onImportSession;
+    std::function<void()> onToggleGuides, onLoadSamples, onSaveSession, onImportSession, onLoadImage;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -235,6 +235,13 @@ private:
     ixi::ui::Heading sessionsHead { "Sessions" }, settingsHead { "Settings" };
     ixi::ui::Badge sessionsBadge, settingsBadge;   // shown while the card is closed
     ixi::ui::ConfirmButton resetBtn { "reset to default", Btn::danger(), 10.0f };
+    // Background image (ixi guide §3): Image [Load Image | name][x]; with an image, Amount and Fit
+    Txt imageLbl, amountLbl, amountVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight }, fitLbl;
+    Btn imageBtn { "Load Image", Btn::normal(), 10.0f }, imageClearBtn { ixi::ui::u8 (IXI_TIMES), Btn::danger(), 12.0f };
+    juce::Slider amountSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+    ChoiceToggle fitSeg { { "Stretch", "Crop" }, ixi::ui::slate800 };
+    bool shownImage = false;
+    void showImageRows();
 
     /** The title line of a card that folds: a click anywhere on it opens or closes the card; draws the triangle. */
     class FoldHead : public juce::Component, public juce::SettableTooltipClient

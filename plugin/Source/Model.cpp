@@ -726,6 +726,7 @@ var Model::toSessionJson() const
     settings->setProperty ("guides", guidesVisible);
     settings->setProperty ("tooltip", tooltipOn);
     settings->setProperty ("aspect", r4 (aspect.load()));
+    if (bgImage.isValid()) settings->setProperty ("image", imageJson());
     root->setProperty ("settings", var (settings.release()));
 
     // samples: the whole library (also unused ones) + those of boxes waiting for theirs
@@ -783,6 +784,118 @@ void Model::applyLook (const var& g)
     background = hexToColour (g["background"].toString(), DEFAULT_BACKGROUND);
     guidesVisible = (bool) g["guides"];
     tooltipOn = g["tooltip"].isVoid() || (bool) g["tooltip"];
+    applyImage (g["image"]);
+}
+
+// ---------------------------------------------------------------- background image (ixi guide §3)
+var Model::imageJson() const
+{
+    auto o = std::make_unique<DynamicObject>();
+    o->setProperty ("name", bgImage.name);
+    o->setProperty ("id", bgImage.id);
+    o->setProperty ("amount", std::round (bgImage.amount * 100.0f) / 100.0f);
+    o->setProperty ("fit", bgImage.crop ? "crop" : "stretch");
+    o->setProperty ("data", bgImage.data);
+    return var (o.release());
+}
+
+void Model::applyImage (const var& v)
+{
+    const String data = v["data"].toString();
+    if (! v.isObject() || data.isEmpty()) { bgImage = {}; return; }
+    const String id = v["id"].toString().isNotEmpty() ? v["id"].toString() : String::toHexString (data.hashCode64());
+    if (id != bgImage.id || ! bgImage.isValid())
+    {
+        auto img = imageFromDataUrl (data);
+        if (! img.isValid()) { bgImage = {}; return; }
+        bgImage.image = img;
+        bgImage.data = data;
+        bgImage.id = id;
+    }
+    bgImage.name = v["name"].toString();
+    bgImage.amount = jlimit (0.0f, 1.0f, v["amount"].isVoid() ? kDefaultImageAmount : (float) (double) v["amount"]);
+    bgImage.crop = v["fit"].toString() == "crop";
+}
+
+String Model::imageToDataUrl (const Image& source)
+{
+    if (! source.isValid()) return {};
+    bool transparent = false;
+    if (source.hasAlphaChannel())
+    {
+        const Image::BitmapData bd (source, Image::BitmapData::readOnly);
+        for (int y = 0; y < source.getHeight() && ! transparent; y += 4)
+            for (int x = 0; x < source.getWidth(); x += 4)
+                if (bd.getPixelColour (x, y).getAlpha() < 250) { transparent = true; break; }
+    }
+    float scale = std::min (1.0f, 1600.0f / (float) std::max (source.getWidth(), source.getHeight()));
+    for (int attempt = 0; attempt < 12; ++attempt, scale *= 0.8f)
+    {
+        const int w = std::max (1, roundToInt (source.getWidth() * scale)), h = std::max (1, roundToInt (source.getHeight() * scale));
+        const Image img = (w == source.getWidth() && h == source.getHeight()) ? source
+                                                                             : source.rescaled (w, h, Graphics::highResamplingQuality);
+        MemoryOutputStream out;
+        bool ok;
+        if (transparent) { PNGImageFormat png; ok = png.writeImageToStream (img, out); }
+        else
+        {
+            JPEGImageFormat jpg;
+            jpg.setQuality (0.82f);
+            ok = jpg.writeImageToStream (img.convertedToFormat (Image::RGB), out);
+        }
+        if (! ok) return {};
+        const String url = String (transparent ? "data:image/png;base64," : "data:image/jpeg;base64,")
+                         + Base64::toBase64 (out.getData(), out.getDataSize());
+        if (url.length() <= 600000) return url;
+    }
+    return {};
+}
+
+Image Model::imageFromDataUrl (const String& url)
+{
+    if (! url.startsWith ("data:image/") || ! url.contains ("base64,")) return {};
+    MemoryOutputStream decoded;
+    if (! Base64::convertFromBase64 (decoded, url.fromFirstOccurrenceOf ("base64,", false, false))) return {};
+    return ImageFileFormat::loadFrom (decoded.getData(), decoded.getDataSize());
+}
+
+bool Model::loadBackgroundImage (const File& f)
+{
+    const Image img = f.getSize() < 200 * 1024 * 1024 ? ImageFileFormat::loadFrom (f) : Image();
+    const String url = imageToDataUrl (img);
+    const Image reduced = imageFromDataUrl (url);
+    if (! reduced.isValid())
+    {
+        notifyToast ("Could not read the image \"" + f.getFileName() + "\" (PNG or JPG).");
+        return false;
+    }
+    const bool had = bgImage.isValid();
+    bgImage.image = reduced;
+    bgImage.data = url;
+    bgImage.id = String::toHexString (url.hashCode64());
+    bgImage.name = f.getFileName();
+    if (! had) { bgImage.amount = kDefaultImageAmount; bgImage.crop = false; }
+    notifySettings();
+    notifyToast ("Background image \"" + f.getFileName() + "\": only seen, it does not change the sound.");
+    return true;
+}
+
+void Model::clearBackgroundImage()
+{
+    bgImage = {};
+    notifySettings();
+}
+
+void Model::setImageAmount (float a)
+{
+    bgImage.amount = jlimit (0.0f, 1.0f, a);
+    notifySettings();
+}
+
+void Model::setImageCrop (bool c)
+{
+    bgImage.crop = c;
+    notifySettings();
 }
 
 void Model::applySettingsJson (const var& g)
@@ -934,6 +1047,7 @@ void Model::newSession()
     micCarried = false;
     setMic (0.5f, 0.5f);
     background = DEFAULT_BACKGROUND;
+    bgImage = {};
     guidesVisible = false;
     tooltipOn = true;
     {
@@ -956,6 +1070,7 @@ void Model::resetToDefault()
     setPlaying (wasPlaying);
     if (wasAuto) setAutoMove (false);
     background = DEFAULT_BACKGROUND;
+    bgImage = {};
     guidesVisible = false;
     tooltipOn = true;
     notifySettings();
@@ -964,14 +1079,54 @@ void Model::resetToDefault()
 }
 
 // ---------------------------------------------------------------- plugin state
+// The plugin state keeps each background image once, by its id, however many sessions of the list use it
+// (ixi guide §3): the sessions in the state carry the image without its data, and "images" holds the data.
+namespace
+{
+using ImageMap = std::map<String, String>;
+void takeImageData (const var& session, ImageMap& images)
+{
+    const var img = session["settings"]["image"];
+    if (auto* o = img.getDynamicObject())
+        if (img["data"].toString().isNotEmpty())
+        {
+            images[img["id"].toString()] = img["data"].toString();
+            o->setProperty ("data", var());
+        }
+}
+void giveImageData (const var& session, const ImageMap& images)
+{
+    const var img = session["settings"]["image"];
+    if (auto* o = img.getDynamicObject())
+        if (img["data"].toString().isEmpty())
+            if (auto it = images.find (img["id"].toString()); it != images.end()) o->setProperty ("data", it->second);
+}
+}
+
 ValueTree Model::toValueTree() const
 {
     ValueTree v ("MODEL");
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
     v.setProperty ("recThreshold", recThresholdDb(), nullptr);
-    v.setProperty ("session", JSON::toString (toSessionJson(), true), nullptr);
+    ImageMap images;
+    const var current = toSessionJson();
+    takeImageData (current, images);
+    v.setProperty ("session", JSON::toString (current, true), nullptr);
     v.setProperty ("foldedCards", foldedCards, nullptr);
     store.toState (v);
+    if (v["sessions"].toString().contains ("data:image/"))
+    {
+        const var list = JSON::parse (v["sessions"].toString());
+        if (const auto* arr = list.getArray())
+            for (const auto& item : *arr) takeImageData (item["data"], images);
+        v.setProperty ("sessions", JSON::toString (list, true), nullptr);
+    }
+    if (! images.empty())
+    {
+        auto o = std::make_unique<DynamicObject>();
+        for (auto& [id, data] : images) o->setProperty (id, data);
+        v.setProperty ("images", JSON::toString (var (o.release()), true), nullptr);
+    }
     return v;
 }
 
@@ -986,9 +1141,23 @@ void Model::fromValueTree (const ValueTree& v)
     recorder.thresholdDb = jlimit (kRecThresholdOff, 0.0f, (float) (double) v.getProperty ("recThreshold", kRecThresholdOff));
     foldedCards = jlimit (0, 7, (int) v.getProperty ("foldedCards", 1 | 2));
     notifyRecorder();
-    store.fromState (v);
+    ImageMap images;
+    const var imageList = JSON::parse (v["images"].toString());   // kept alive while it is read
+    if (auto* o = imageList.getDynamicObject())
+        for (auto& p : o->getProperties()) images[p.name.toString()] = p.value.toString();
+    if (images.empty()) store.fromState (v);
+    else
+    {
+        auto copy = v.createCopy();
+        const var list = JSON::parse (v["sessions"].toString());
+        if (const auto* arr = list.getArray())
+            for (const auto& item : *arr) giveImageData (item["data"], images);
+        copy.setProperty ("sessions", JSON::toString (list, true), nullptr);
+        store.fromState (copy);
+    }
     notifySessions();
     const var data = JSON::parse (v.getProperty ("session").toString());
+    giveImageData (data, images);
     if (data.isObject() && data["boxes"].isArray())
     {
         restoringState = true;

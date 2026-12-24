@@ -26,6 +26,7 @@ StockSynthEditor::StockSynthEditor (StockSynthProcessor& p)
     auto& c = inspector.content;
     c.onToggleGuides = [this] { toggleGuides(); };
     c.onLoadSamples = [this] { chooseSamples(); };
+    c.onLoadImage = [this] { chooseImage(); };
     c.onSaveSession = [this] { saveSession(); };
     c.onImportSession = [this] { importSession(); };
     proc.model.addListener (this);
@@ -229,7 +230,7 @@ bool StockSynthEditor::keyPressed (const KeyPress& k)
 bool StockSynthEditor::isInterestedInFileDrag (const StringArray& files)
 {
     for (auto& f : files)
-        if (File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm") || File (f).isDirectory()) return true;
+        if (File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm;png;jpg;jpeg") || File (f).isDirectory()) return true;
     return false;
 }
 
@@ -254,8 +255,10 @@ void StockSynthEditor::openFiles (const Array<File>& files)
     String firstKey;
     StringArray skipped;
     int count = 0;
+    File image;
     for (auto& f : files)
     {
+        if (f.hasFileExtension ("png;jpg;jpeg")) { if (image == File()) image = f; continue; }   // the background image
         if (! f.hasFileExtension ("json")) { audio.add (f); continue; }
         const auto parsed = JSON::parse (f.loadFileAsString());
         if (! model.store.isSessionObject (parsed)) { skipped.add (f.getFileName()); continue; }
@@ -276,6 +279,19 @@ void StockSynthEditor::openFiles (const Array<File>& files)
         model.notifyToast (msg);
     }
     if (! audio.isEmpty()) model.importAudioFiles (audio);
+    if (image != File()) model.loadBackgroundImage (image);
+}
+
+void StockSynthEditor::chooseImage()
+{
+    chooser = std::make_unique<FileChooser> ("Background image", File::getSpecialLocation (File::userPicturesDirectory),
+                                             "*.png;*.jpg;*.jpeg;*.PNG;*.JPG;*.JPEG");
+    SafePointer<StockSynthEditor> safe (this);
+    chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
+                          [safe] (const FileChooser& fc)
+                          {
+                              if (safe != nullptr && fc.getResult() != File()) safe->proc.model.loadBackgroundImage (fc.getResult());
+                          });
 }
 
 void StockSynthEditor::chooseSamples()

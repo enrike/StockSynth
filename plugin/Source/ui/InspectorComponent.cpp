@@ -274,6 +274,22 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     guidesBtn.setTooltip ("Show or hide the pitch lines, the pan centre and their labels (G)");
     guidesBtn.onClick = [this] { if (onToggleGuides) onToggleGuides(); };
     add ({ &bgLbl, &bgBtn, &guidesBtn });
+    imageLbl.setText ("Image");
+    imageBtn.setTooltip ("Your picture behind the field: a score, a graphic score, a map or a photo to play over (PNG or JPG; "
+                         "or drop it on the window). It is only seen: it never changes the sound");
+    imageBtn.onClick = [this] { if (onLoadImage) onLoadImage(); };
+    imageClearBtn.setTooltip ("Remove the image");
+    imageClearBtn.onClick = [this] { model.clearBackgroundImage(); };
+    amountLbl.setText ("Amount");
+    amountSlider.setRange (0, 100, 1);
+    amountSlider.setDoubleClickReturnValue (true, Model::kDefaultImageAmount * 100.0);
+    amountSlider.setTooltip ("How much of the image is seen over the background colour. Double-click: 35 %");
+    amountSlider.onValueChange = [this] { if (! updating) model.setImageAmount ((float) amountSlider.getValue() / 100.0f); };
+    fitLbl.setText ("Fit");
+    fitSeg.setTooltip ("Stretch: the image takes the shape of the field, so each box stays on the same point of it. "
+                       "Crop: it keeps its proportions and fills the field");
+    fitSeg.onChange = [this] (int i) { if (! updating) model.setImageCrop (i == 1); };
+    add ({ &imageLbl, &imageBtn, &imageClearBtn, &amountLbl, &amountSlider, &amountVal, &fitLbl, &fitSeg });
     initRow (infoRow, "Info tooltip (F)", "Hovering a box shows its sound, pitch, volume and pan");
     infoRow.seg.onChange = [this] (bool on) { if (! updating) { model.tooltipOn = on; model.notifySettings(); } };
     add ({ &sessionRow });
@@ -324,8 +340,10 @@ void InspectorContent::applyFolds()
         c->setVisible (sampling);
     sessionRow.setVisible (sessions);
     for (auto* c : std::initializer_list<Component*> { &pitchLbl, &pitchVal, &pitchRange, &pitchScale, &gridLbl, &gridBox, &scaleBox,
-                                                       &bgLbl, &bgBtn, &guidesBtn, &infoRow.name, &infoRow.seg, &resetBtn })
+                                                       &bgLbl, &bgBtn, &guidesBtn, &infoRow.name, &infoRow.seg, &resetBtn,
+                                                       &imageLbl, &imageBtn })
         c->setVisible (settings);
+    showImageRows();
     samplingFold.open = sampling; sessionsFold.open = sessions; settingsFold.open = settings;
     for (auto* h : { &samplingFold, &sessionsFold, &settingsFold })
     {
@@ -401,6 +419,29 @@ void InspectorContent::syncFromModel()
     bgBtn.setTooltip ("Field colour #" + model.background.toDisplayString (false).toLowerCase() + ". Click to change it");
     guidesBtn.setButtonText (model.guidesVisible ? "Hide Guides (G)" : "Show Guides (G)");
     infoRow.seg.setState (model.tooltipOn);
+
+    // background image
+    const auto& bi = model.bgImage;
+    String nm = bi.isValid() ? bi.name : String ("Load Image");
+    if (nm.length() > 26) nm = nm.substring (0, 25) + u8 ("\xe2\x80\xa6");
+    imageBtn.setButtonText (nm);
+    amountSlider.setValue (std::round (bi.amount * 100.0f), dontSendNotification);
+    amountVal.setText (String (roundToInt (bi.amount * 100.0f)) + " %");
+    fitSeg.setSelected (bi.crop ? 1 : 0);
+    if (bi.isValid() != shownImage)
+    {
+        shownImage = bi.isValid();
+        showImageRows();
+        resized();
+        if (onHeightChanged) onHeightChanged();
+    }
+}
+
+void InspectorContent::showImageRows()
+{
+    const bool on = isCardOpen (foldSettings) && model.bgImage.isValid();
+    for (auto* c : std::initializer_list<Component*> { &imageClearBtn, &amountLbl, &amountSlider, &amountVal, &fitLbl, &fitSeg })
+        c->setVisible (on);
 }
 
 void InspectorContent::syncParams()
@@ -697,6 +738,20 @@ void InspectorContent::resized()
             bgBtn.setBounds (ix + 68, y + 2, 26, btnH - 4);
             guidesBtn.setBounds (ix + iw - half, y, half, btnH);
             y += btnH + 2;
+        }
+        {
+            auto r = Rectangle<int> (ix, y, iw, 22);
+            imageLbl.setBounds (r.removeFromLeft (66));
+            if (model.bgImage.isValid()) { imageClearBtn.setBounds (r.removeFromRight (22)); r.removeFromRight (6); }
+            imageBtn.setBounds (r);
+            y += 22 + 4;
+        }
+        if (model.bgImage.isValid())
+        {
+            labelled (amountLbl, amountSlider, &amountVal, 60, 40, 20);
+            y += 4;
+            labelled (fitLbl, fitSeg, nullptr, 60, 0, 22);
+            y += 2;
         }
         row (infoRow);
         sep();

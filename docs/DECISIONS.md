@@ -93,6 +93,15 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
   StockSynth's copy adds `setResetShown (false)` and SETTINGS has its own button. A fold helper (title line with the
   triangle, `FoldHead` in `InspectorComponent.h`) could join `IxiUiKit.h`.
 
+## Background image (2026-12-24)
+
+- As the guide (§3, SETTINGS 4; owner's request relayed by the Circles session, confirmed): Image / Amount / Fit,
+  PNG or JPG dropped on the window, a reduced copy (data URL) in `settings.image` of the session, drawn into the
+  field's cached guides layer, removed by reset to default and new session. The plugin state keeps each image once
+  (`MODEL.images`, by id; the sessions in it lose `data`), done in `Model::toValueTree / fromValueTree` because
+  `templates/session/SessionStore.h` writes every session whole: note for the guide. The cached layer has the
+  field's size in logical pixels (as the guides were), not the display scale.
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

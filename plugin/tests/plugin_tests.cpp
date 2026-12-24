@@ -49,6 +49,7 @@ struct Runner : private Timer
     MidiBuffer midi;
     int step = 0, waited = 0;
     MemoryBlock state;
+    var imageSession;   // a session with a background image
     var savedSession;
     std::function<void()> onDone;
     struct ToastCatcher : Model::Listener { String last; void toast (const String& t) override { last = t; } } toasts;
@@ -277,7 +278,9 @@ struct Runner : private Timer
                     check (! m.isPlaying(), "Esc outside full screen stops (as before)");
                     MemoryBlock st;
                     proc->getStateInformation (st);
-                    check (! st.toString().contains ("fullScreen"), "full screen is not saved");
+                    const auto stx = AudioProcessor::getXmlFromBinary (st.getData(), (int) st.getSize());
+                    check (stx != nullptr && stx->toString().contains ("foldedCards") && ! stx->toString().contains ("fullScreen"),
+                           "full screen is not saved");
                     m.setPlaying (true);   // as the steps below expect
                 }
                 // ---- cards that fold (ixi guide §3)
@@ -299,6 +302,40 @@ struct Runner : private Timer
                     c.toggleCard (1); c.toggleCard (2); c.toggleCard (4);
                     check (m.foldedCards == (1 | 2), "back to the first state");
                     check (! JSON::toString (m.toSessionJson()).contains ("folded"), "the folds are not in the session files");
+                }
+                // ---- background image (ixi guide §3)
+                {
+                    Image big (Image::RGB, 2400, 1200, true);
+                    { Graphics gi (big); gi.fillAll (Colour (0xffff0000)); gi.setColour (Colours::blue); gi.fillRect (1200, 0, 1200, 1200); }
+                    const File png = dir.getChildFile ("score.png");
+                    { png.deleteFile(); FileOutputStream os (png); PNGImageFormat().writeImageToStream (big, os); }
+                    const File bad = dir.getChildFile ("broken.jpg");
+                    bad.replaceWithText ("not an image");
+                    check (m.loadBackgroundImage (png) && m.bgImage.isValid(), "a PNG becomes the background image");
+                    check (m.bgImage.image.getWidth() == 1600 && m.bgImage.data.length() <= 600000,
+                           "a reduced copy: 1600 px, <= 600 000 characters (" + String (m.bgImage.data.length()) + ")");
+                    check (std::abs (m.bgImage.amount - 0.35f) < 1e-6f && ! m.bgImage.crop, "Amount 35 %, Fit Stretch");
+                    check (! m.loadBackgroundImage (bad) && m.bgImage.name == "score.png", "an unreadable file: the image there stays");
+                    m.guidesVisible = false;
+                    m.setImageAmount (1.0f);
+                    auto shot = field.createComponentSnapshot (field.getLocalBounds());
+                    const auto left = shot.getPixelAt (4, field.getHeight() - 4), right = shot.getPixelAt (field.getWidth() - 4, field.getHeight() - 4);
+                    check (left.getRed() > 200 && left.getBlue() < 60 && right.getBlue() > 200 && right.getRed() < 60,
+                           "the field shows the image, stretched (left red, right blue)");
+                    m.setImageAmount (0.35f);
+                    const var sj = m.toSessionJson();
+                    check (sj["settings"]["image"]["data"].toString().startsWith ("data:image/png;base64,")
+                           || sj["settings"]["image"]["data"].toString().startsWith ("data:image/jpeg;base64,"),
+                           "the session carries a copy (data URL), not a path");
+                    m.clearBackgroundImage();
+                    m.applySessionJson (sj, {});
+                    check (m.bgImage.isValid() && m.bgImage.name == "score.png", "a session brings its image back");
+                    m.resetToDefault();
+                    check (! m.bgImage.isValid(), "reset to default removes it");
+                    m.applySessionJson (sj, {});
+                    field.repaint();
+                    snapshot ("background_image.png");
+                    imageSession = sj;
                 }
                 editor->keyPressed (KeyPress ('g', {}, 'g'));
                 editor->keyPressed (KeyPress ('h', {}, 'h'));
@@ -464,7 +501,21 @@ struct Runner : private Timer
                 m.setParam ("range", 200.0f);
                 m.background = Colour (0xff334455);
                 m.foldedCards = 4;
+                {
+                    // two sessions of the list with the same image: the state keeps it once
+                    const ScopedLock sl (m.store.lock);
+                    m.store.sessions["img-a.json"] = { File(), JSON::parse (JSON::toString (imageSession)) };
+                    m.store.sessions["img-b.json"] = { File(), JSON::parse (JSON::toString (imageSession)) };
+                }
+                m.loadBackgroundImage (dir.getChildFile ("score.png"));
                 proc->getStateInformation (state);
+                {
+                    const auto stXml = AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+                    const String st = stXml != nullptr ? stXml->toString() : String(), probe = imageSession["settings"]["image"]["data"].toString().substring (30, 90);
+                    int n = 0;
+                    for (int at = st.indexOf (probe); at >= 0; at = st.indexOf (at + 1, probe)) ++n;
+                    check (n == 1, "the plugin state keeps the image once (" + String (n) + ")");
+                }
                 m.foldedCards = 1 | 2;
                 proc2 = std::make_unique<StockSynthProcessor>();
                 proc2->prepareToPlay (44100, 256);
@@ -480,6 +531,10 @@ struct Runner : private Timer
                 check (m2.background == Colour (0xff334455), "state: background");
                 check (m2.foldedCards == 4, "state: the folded cards");
                 check (m2.store.sessions.count ("stocksynth-test.json") == 1, "state: the session menu");
+                check (m2.bgImage.isValid() && m2.bgImage.name == "score.png", "state: the background image");
+                check (m2.store.sessions.count ("img-b.json") == 1
+                       && m2.store.sessions["img-b.json"].data["settings"]["image"]["data"].toString().startsWith ("data:image/"),
+                       "state: the sessions of the list get their image back");
                 check (m2.micPosition().getDistanceFrom (m.micPosition()) < 1e-3f, "state: microphone");
                 bool samples = true;
                 for (int i = 0; i < NUM_BOXES; ++i)
