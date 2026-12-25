@@ -84,6 +84,16 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   when a session has no `samples` / `image`), the owner listens to them, then merge. MixedToggle and FoldHead
   were sent to the guide session as proposals.
 
+## Owner's notes to think about (25 Dec 2026; written as said, nothing decided or built yet)
+
+For StockSynth (the owner confirmed it; "spindrum" was a slip). To think about and agree with the owner before any work.
+- Playhead on the pads (boxes).
+- Mode: why is there a text under it explaining something? It is also cut off.
+- Pitch and pan lock: do them as in Lauki; copy from there and add it to the guide (through the guide session).
+- Remove the Select all and Select none buttons.
+- Gap loop makes no sense.
+- On opening, it connects to the laptop's sound card instead of the USB one: the only app where this happens.
+
 ## How to build and test here
 
 ```bash
