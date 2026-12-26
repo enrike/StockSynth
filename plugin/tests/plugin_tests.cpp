@@ -415,6 +415,35 @@ struct Runner : private Timer
                     walk (*editor, false);
                     check (sliders >= 6 && wheel == 0, "the mouse wheel moves none of the " + String (sliders) + " sliders");
                     check (menus >= 4 && takers == 0, "a click on the panel gives the keyboard to no menu (" + String (menus) + " menus;" + who + ")");
+                    {
+                        // turned over a slider in the panel, with the window too low for all of it: it scrolls, the value stays
+                        const auto was = editor->getBounds();
+                        editor->setSize (was.getWidth(), 560);
+                        auto& c = editor->getInspector().content;
+                        auto* view = c.findParentComponentOfClass<Viewport>();
+                        int turned = 0, moved = 0, changed = 0;
+                        std::function<void (Component&)> over = [&] (Component& comp)
+                        {
+                            if (auto* sl = dynamic_cast<Slider*> (&comp); sl != nullptr)
+                            {
+                                view->setViewPosition (0, 0);
+                                const bool two = sl->getSliderStyle() == Slider::TwoValueHorizontal;
+                                const double before = two ? sl->getMinValue() + sl->getMaxValue() * 1000 : sl->getValue();
+                                MouseWheelDetails w;
+                                w.deltaX = 0.0f; w.deltaY = -0.5f; w.isReversed = w.isSmooth = w.isInertial = false;
+                                sl->mouseWheelMove (mouseAt (*sl, sl->getLocalBounds().getCentre().toFloat()), w);
+                                ++turned;
+                                moved += view->getViewPositionY() > 0 ? 1 : 0;
+                                changed += std::abs ((two ? sl->getMinValue() + sl->getMaxValue() * 1000 : sl->getValue()) - before) > 1.0e-9 ? 1 : 0;
+                            }
+                            for (auto* ch : comp.getChildren()) if (ch->isVisible()) over (*ch);
+                        };
+                        over (c);
+                        check (view->getViewHeight() < c.getHeight() && turned >= 2 && moved == turned && changed == 0,
+                               "the wheel over each of the panel's " + String (turned) + " sliders scrolls it (" + String (moved) + "), no value changes (" + String (changed) + ")");
+                        view->setViewPosition (0, 0);
+                        editor->setBounds (was);
+                    }
                     int icons = 0;
                     for (auto* ch : editor->getTopBar().getChildren())
                         if (auto* b = dynamic_cast<ixi::ui::StyledButton*> (ch))

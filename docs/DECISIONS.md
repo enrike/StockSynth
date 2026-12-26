@@ -128,6 +128,7 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - **Background image**: the guide's `BackImage.h`; the picture inside old sessions is read on the loader thread too.
 - **Limiter** (guide §6; StockSynth is the first app with it): `limiter` parameter, on by default, the last in the list, in the session
   and the plugin state; without it in an old one: on. After the mono downmix, before the meters, SAMPLING and Rec WAV. 3 ms of latency.
+  Guide ecd9ad7: it recovers at two speeds, because the owner heard the first version pump.
 - **Plugin state**: a parameter that a state does not have yet takes its default; JUCE leaves it as it was.
 - The local two-thumb slider, mixed toggle, amber badge and `FoldHead` are gone: they are in `IxiUiKit.h`.
 

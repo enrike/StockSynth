@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ixi audio template (from Clinamen) — the limiter at the output, after Vol. Both channels alike: over 0 dBFS it lowers the volume, never bends
 // the wave. What does not go over comes out sample for sample the same, only 3 ms later: the gain has to be down already when a peak comes.
-// It recovers in ~400 ms. No JUCE; only prepare() allocates.
+// It recovers at two speeds, so that it does not pump (owner, by ear, StockSynth, Dec 2026; it was one speed, 400 ms): after a single peak, in ~150 ms;
+// while it goes over again and again it stays near the volume that is needed and recovers slowly, ~4 s. No JUCE; only prepare() allocates.
 //   - The delay is the same with the limiter off, so the switch makes no click and the host's compensation does not change:
 //     setLatencySamples (ixi::Limiter::latency (sampleRate)) in prepareToPlay.
 //   - An app that stops computing in silence goes on calling process() until empty().
@@ -29,7 +30,8 @@ public:
     void prepare (double sampleRate)
     {
         N = window (sampleRate);
-        up = 1 - std::exp (-1 / (0.4 * sampleRate));
+        auto speed = [sampleRate] (double seconds) { return 1 - std::exp (-1 / (seconds * sampleRate)); };
+        fast = speed (0.15); down = speed (0.02); slow = speed (4.0);
         const auto n = (size_t) N;
         l.assign (n, 0.0f);
         r.assign (n, 0.0f);
@@ -37,7 +39,7 @@ public:
         v.assign (n, 0.0f);
         at.assign (n, 0);
         sum = N;
-        gain = 1;
+        gain = usual = 1;
         t = 0;
         head = size = 0;
         quiet = untouched = N;
@@ -67,8 +69,11 @@ public:
             v[e] = (float) need;
             at[e] = t;
             const double m = v[(size_t) head];
-            gain = m < gain ? m : gain + (m - gain) * up;
-            if (m >= 1.0 && gain > 0.99999) gain = 1.0;                      // all the way back, or it would never be the same sound again
+            // `usual`: the gain needed of late. A short peak hardly lowers it, many do; it comes back slowly. `gain` comes back fast, but only up to it
+            usual += m < usual ? (m - usual) * down : (1.0 - usual) * slow;
+            const double to = std::min (m, usual);
+            gain = m < gain ? m : to > gain ? gain + (to - gain) * fast : gain;
+            if (m >= 1.0 && usual > 0.999 && gain > 0.999) gain = usual = 1.0;                      // all the way back (the last step is 0.01 dB), or it would never be the same sound again
             untouched = gain >= 1.0 ? std::min (N, untouched + 1) : 0;
             sum -= g[k];                                                     // the mean of the last N gains is the ramp
             g[k] = (float) gain;
@@ -85,7 +90,7 @@ public:
 private:
     int N = 8, head = 0, size = 0, quiet = 8, untouched = 8;
     long long t = 0;
-    double gain = 1, sum = 8, up = 0;
+    double gain = 1, usual = 1, sum = 8, fast = 0, down = 0, slow = 0;
     std::vector<float> l, r, g, v;      // the 3 ms; the last gains; the queue of the lowest one needed, with when (at)
     std::vector<long long> at;
 };
