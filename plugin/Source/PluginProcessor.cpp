@@ -50,12 +50,14 @@ StockSynthProcessor::~StockSynthProcessor()
 
 void StockSynthProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    currentSampleRate = sampleRate;
+    sampleRate = sampleRate > 0 ? sampleRate : 44100.0;   // as the engine and the recorder do
+    const bool another = ! exactlyEqual (currentSampleRate.exchange (sampleRate), sampleRate);
     monoScratch.setSize (2, std::max (1, samplesPerBlock) * 2, false, true, false);
     engine.prepare (sampleRate);
     limiter.prepare (sampleRate);
     setLatencySamples (ixi::Limiter::latency (sampleRate));   // the same with the limiter off
     model.recorder.prepare (sampleRate, samplesPerBlock);
+    if (another && (recording.load() || model.recorder.rateChanged())) triggerAsyncUpdate();   // maybe not the message thread
 }
 
 bool StockSynthProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -108,7 +110,8 @@ void StockSynthProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& 
     engine.meter (L, R, n);
     model.recorder.process (L, R, n);
 
-    if (recording.load (std::memory_order_relaxed))
+    // a file goes on only at the rate of its header, or it would play at another pitch
+    if (recording.load (std::memory_order_relaxed) && exactlyEqual (recordingRate.load (std::memory_order_relaxed), currentSampleRate.load (std::memory_order_relaxed)))
     {
         const SpinLock::ScopedTryLockType lock (writerLock);
         if (lock.isLocked() && threadedWriter != nullptr)
@@ -128,9 +131,10 @@ bool StockSynthProcessor::startRecording (File& fileOut, String& error)
     fileOut = dir.getChildFile ("stocksynth_" + Time::getCurrentTime().formatted ("%Y_%m_%d_%H_%M_%S") + ".wav").getNonexistentSibling();
     std::unique_ptr<OutputStream> stream = std::make_unique<FileOutputStream> (fileOut);
     if (static_cast<FileOutputStream*> (stream.get())->failedToOpen()) { error = "Cannot write " + fileOut.getFullPathName(); return false; }
+    const double rate = currentSampleRate.load();
     WavAudioFormat wav;
     auto writer = wav.createWriterFor (stream, AudioFormatWriterOptions {}
-                                                   .withSampleRate (currentSampleRate)
+                                                   .withSampleRate (rate)
                                                    .withNumChannels (2)
                                                    .withBitsPerSample (24));
     if (writer == nullptr) { error = "Cannot create the WAV writer"; return false; }
@@ -141,6 +145,7 @@ bool StockSynthProcessor::startRecording (File& fileOut, String& error)
     }
     recordedSamples = 0;
     recordingFile = fileOut;
+    recordingRate = rate;
     recording = true;
     return true;
 }
@@ -161,7 +166,15 @@ bool StockSynthProcessor::stopRecording()
     return false;
 }
 
-double StockSynthProcessor::recordingSeconds() const { return (double) recordedSamples.load() / currentSampleRate; }
+double StockSynthProcessor::recordingSeconds() const { return (double) recordedSamples.load() / recordingRate.load(); }
+
+void StockSynthProcessor::endRecordingsOfAnotherRate()
+{
+    model.stopRecorderIfRateChanged();
+    if (! recording.load() || exactlyEqual (recordingRate.load(), currentSampleRate.load())) return;
+    const auto name = recordingFile.getFileName();
+    model.notifyToast (stopRecording() ? "Rec WAV stopped: the sample rate changed. Saved: " + name : String ("Rec WAV stopped: the sample rate changed."), true);
+}
 
 // ---------------------------------------------------------------- state (ixi-juce-guide §6, TimedMessageLock.h)
 void StockSynthProcessor::writeState (MemoryBlock& destData)
@@ -222,7 +235,10 @@ void StockSynthProcessor::setStateInformation (const void* data, int sizeInBytes
     if (mm == nullptr || mm->isLocked())
     {
         uint32 mine;
-        { const ScopedLock sl (stateCacheLock); mine = ++stateCounter; }
+        {   // pending while it is applied, here too: another thread that asks meanwhile must not get the old cache
+            const ScopedLock sl (stateCacheLock);
+            mine = ++stateCounter; pendingState.replaceAll (data, (size_t) sizeInBytes); hasPendingState = true;
+        }
         readState (data, sizeInBytes);
         refreshStateCache();
         forgetPendingState (mine);
@@ -234,6 +250,7 @@ void StockSynthProcessor::setStateInformation (const void* data, int sizeInBytes
 
 void StockSynthProcessor::handleAsyncUpdate()
 {
+    endRecordingsOfAnotherRate();
     MemoryBlock mb;
     uint32 mine = 0;
     bool pending = false;

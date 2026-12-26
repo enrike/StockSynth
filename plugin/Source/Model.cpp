@@ -167,7 +167,13 @@ void Model::resetBoxes()
 }
 
 // ---------------------------------------------------------------- parameters
-float Model::param (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
+float Model::param (const char* id) const
+{
+    const float v = apvts.getRawParameterValue (id)->load();
+    if (std::isfinite (v)) return v;
+    const auto* p = apvts.getParameter (id);          // not a number, from a host: the default, as in the engine
+    return p->convertFrom0to1 (p->getDefaultValue());
+}
 
 void Model::setParam (const char* id, float value)
 {
@@ -538,6 +544,7 @@ void Model::loadFilesAsync (Array<File> files, LoadKind kind, String activePath)
 
 void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, const String& activePath, bool someRefused)
 {
+    const bool cut = kind == LoadKind::Recording && std::exchange (recordingCut, false);
     loadingJobs = std::max (0, loadingJobs - 1);
     if (items.empty())
     {
@@ -616,7 +623,8 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
     else msg << dot << "pick it for the selected boxes in the Sample menu";
     if (relinked > 0) msg << dot << relinked << " box" << (relinked == 1 ? "" : "es") << " linked";
     if (full > 0) msg << dot << "library full, " << full << " not loaded";
-    notifyToast (msg + ".");
+    if (cut) msg << dot << "it stopped because the sample rate changed";
+    notifyToast (msg + ".", cut);
 }
 
 SampleItem* Model::findSample (const SampleRef& ref)
@@ -756,6 +764,16 @@ void Model::stopRecorder()
     notifyRecorder();
     if (f.existsAsFile()) loadFilesAsync ({ f }, LoadKind::Recording);
     else if (wasWaiting) notifyToast ("Nothing recorded: the signal never reached the Start at level.");
+}
+
+bool Model::stopRecorderIfRateChanged()
+{
+    if (! recorder.rateChanged()) return false;
+    const File f = recorder.stop();
+    notifyRecorder();
+    notifyToast ("Sampling stopped: the sample rate changed.", true);
+    if (f.existsAsFile()) { recordingCut = true; loadFilesAsync ({ f }, LoadKind::Recording); }   // it says so again when it is in the library
+    return true;
 }
 
 // ---------------------------------------------------------------- sessions

@@ -44,7 +44,10 @@
             if (mm == nullptr || mm->isLocked())
             {
                 juce::uint32 mine;
-                { const juce::ScopedLock sl (stateCacheLock); mine = ++stateCounter; }
+                {   // pending while it is applied, here too: another thread that asks meanwhile must not get the old cache
+                    const juce::ScopedLock sl (stateCacheLock);
+                    mine = ++stateCounter; pendingState.replaceAll (data, (size_t) size); hasPendingState = true;
+                }
                 readState (data, size);
                 refreshStateCache();
                 forgetPendingState (mine);

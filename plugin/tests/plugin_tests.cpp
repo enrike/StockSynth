@@ -53,6 +53,7 @@ struct Runner : private Timer
     std::unique_ptr<StockSynthProcessor> proc, proc2, proc3, proc4;
     File longFile, pluck, loud;
     size_t libBefore = 0;
+    File rateFile;
     std::unique_ptr<StockSynthEditor> editor, editor4;
     std::thread hostThread, audioThread;
     std::atomic<int> hostRounds { 0 };
@@ -954,6 +955,14 @@ struct Runner : private Timer
                 MemoryBlock now;
                 proc4->getStateInformation (now);
                 check (std::abs (rangeIn (now) - 90.0f) < 0.01f, "after that, getState gives the changes made since");
+                // the same with the state given on the message thread (SYNC row 32)
+                proc4->setStateInformation (now.getData(), (int) now.getSize());   // so that the cache says 90
+                asker.got = 0;
+                m4.addListener (&asker);
+                proc4->setStateInformation (state.getData(), (int) state.getSize());
+                m4.removeListener (&asker);
+                check (std::abs (asker.got - 200.0f) < 0.01f, "given on the message thread: also while it is being applied (range " + String (asker.got) + ")");
+                m4.setParam ("range", 90.0f);
                 // set / get many times from a thread, the sound on another, the editor on this one
                 editor4.reset (static_cast<StockSynthEditor*> (proc4->createEditor()));
                 editor4->setSize (1000, 700);
@@ -1400,6 +1409,90 @@ struct Runner : private Timer
                 ++step; return;
             }
             case 15:
+            {
+                // ---- the sample rate changes while recording: both files end there (ixi guide §6, SYNC row 32)
+                m.recorder.source = (int) RecSource::Output;
+                String err;
+                check (proc->startRecording (rateFile, err), "Rec WAV on " + err);
+                m.startRecorder();
+                render (20, *proc);
+                libBefore = m.library.size();
+                proc->prepareToPlay (48000, 512);     // prepared again at the same rate: they go on
+                render (20, *proc);
+                check (proc->isRecording() && ! m.recorder.rateChanged(), "prepared again at the same rate: the recordings go on");
+                proc->prepareToPlay (44100, 512);
+                render (20, *proc);                   // before anybody is told
+                toasts = {};
+                ++step; return;
+            }
+            case 16:
+            {
+                if (! waitFor (! proc->isRecording() && m.library.size() == libBefore + 1 && ! m.isLoading(), "the rate changed: the recordings end")) return;
+                check (! m.isRecorderActive(), "the sample rate changed: SAMPLING and Rec WAV end");
+                check (toasts.error && toasts.last.contains ("sample rate changed"), "and it is told in red (" + toasts.last + ")");
+                std::unique_ptr<AudioFormatReader> rd (WavAudioFormat().createReaderFor (rateFile.createInputStream().release(), true));
+                check (rd != nullptr && (int) rd->sampleRate == 48000 && rd->lengthInSamples == 40 * 512, "Rec WAV: only what was played at its rate");
+                rd.reset (WavAudioFormat().createReaderFor (File (m.library.back()->path).createInputStream().release(), true));
+                check (rd != nullptr && (int) rd->sampleRate == 48000 && rd->lengthInSamples == 40 * 512, "SAMPLING: the same");
+                // waiting for the threshold: nothing to save, and it ends too
+                m.recorder.thresholdDb = 0.0f;
+                m.startRecorder();
+                render (4, *proc);
+                proc->prepareToPlay (48000, 512);
+                ++step; return;
+            }
+            case 17:
+            {
+                if (! waitFor (! m.isRecorderActive(), "the rate changed while waiting")) return;
+                check (toasts.error && toasts.last.contains ("sample rate changed"), "also while waiting for Start at");
+                m.recorder.thresholdDb = kRecThresholdOff;
+                // ---- three things that made NaN in another app's engine (Clinamen): 0 Hz, a parameter that is NaN, a sample with huge values
+                auto finite = [&] { for (int k = 0; k < 60; ++k) { render (1, *proc); for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) if (! std::isfinite (buf.getSample (c, i))) return false; } return true; };
+                m.deleteAllSamples();
+                m.newSession();
+                m.importAudioFiles ({ tone });
+                proc->prepareToPlay (0, 512);
+                check (finite(), "0 Hz: the output is finite");
+                proc->prepareToPlay (48000, 512);
+                for (const auto& d : PARAMS)
+                {
+                    auto* p = proc->apvts.getParameter (d.id);
+                    p->setValueNotifyingHost (std::numeric_limits<float>::quiet_NaN());
+                    const bool ok = finite();
+                    p->setValueNotifyingHost (p->getDefaultValue());
+                    if (! ok || ! finite()) check (false, String (d.id) + " NaN: the output is not finite");
+                }
+                {
+                    const File f = dir.getChildFile ("huge.wav");
+                    std::unique_ptr<OutputStream> os = std::make_unique<FileOutputStream> (f);
+                    auto w = WavAudioFormat().createWriterFor (os, AudioFormatWriterOptions {}.withSampleRate (48000).withNumChannels (1).withBitsPerSample (32)
+                                                                       .withSampleFormat (AudioFormatWriterOptions::SampleFormat::floatingPoint));
+                    AudioBuffer<float> b (1, 24000);
+                    for (int i = 0; i < 24000; ++i) b.setSample (0, i, (i / 50) % 2 == 0 ? 1.0e30f : -1.0e30f);
+                    w->writeFromAudioSampleBuffer (b, 0, 24000);
+                    w.reset();
+                    m.importAudioFiles ({ f });
+                }
+                ++step; return;
+            }
+            case 18:
+            {
+                if (! waitFor (m.library.size() == 2 && ! m.isLoading(), "the loads of the NaN tests")) return;
+                m.setPlaying (true);
+                bool ok = true;
+                float peak = 0;
+                auto play = [&] (int blocks) { peak = 0; for (int k = 0; k < blocks; ++k) { render (1, *proc); for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) ok = ok && std::isfinite (buf.getSample (c, i)); peak = std::max (peak, buf.getMagnitude (0, 512)); } };
+                play (100);
+                check (ok, "a sample with values of 1e30: the output is finite (peak " + String (peak) + ")");
+                m.deleteSample (m.library.back()->id);
+                m.selectAll();
+                m.setSampleForSelection (m.library.front()->id);
+                play (400);                           // the change of sample, and the limiter begins to come back
+                play (4000);
+                check (ok && peak > 0.05f && peak <= 1.0001f, "and then a normal one sounds again (peak " + String (peak) + ")");
+                ++step; return;
+            }
+            case 19:
                 render (4, *proc);
                 if (! waitFor (true, "")) return;
                 finish();

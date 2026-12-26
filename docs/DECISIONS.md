@@ -129,7 +129,11 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - **Limiter** (guide §6; StockSynth is the first app with it): `limiter` parameter, on by default, the last in the list, in the session
   and the plugin state; without it in an old one: on. After the mono downmix, before the meters, SAMPLING and Rec WAV. 3 ms of latency.
   Guide ecd9ad7: it recovers at two speeds, because the owner heard the first version pump.
-- **Plugin state**: a parameter that a state does not have yet takes its default; JUCE leaves it as it was.
+- **Plugin state**: a parameter that a state does not have yet takes its default. (JUCE 9.0.6 does so by itself, tried by the guide session; our lines stay, no harm.)
+- **Guide 3bba800** (SYNC rows 32 and 33): when the sample rate changes, SAMPLING and Rec WAV end, what there was is saved, and it is told in red; a state given on the
+  message thread is pending too while it is applied; the AU is signed on macOS.
+- **Values that are not numbers** (a host can send NaN; one of the guide's tests found it): one in Vol left the app silent until it was opened again. Now Vol, Range and Pitch Range
+  take their default while it lasts. A sound with values of 1e30 does not leave it silent either.
 - The local two-thumb slider, mixed toggle, amber badge and `FoldHead` are gone: they are in `IxiUiKit.h`.
 
 ## Presets (2026-12-26, branch `session-presets`)

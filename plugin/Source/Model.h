@@ -219,6 +219,8 @@ public:
     void toggleRecorder();
     void startRecorder();
     void stopRecorder();
+    /** Ends a recording made at another sample rate than the present one, and tells it in red. True if there was one. */
+    bool stopRecorderIfRateChanged();
     juce::File recordingsDir;                      // empty = Music/StockSynth/recordings (tests use another)
     juce::File recordingsFolder() const;
     juce::File nextRecordingFile() const;
@@ -250,6 +252,7 @@ private:
     void timerCallback() override;
     void resetBoxes();                             // the grid, no samples, no mute
     enum class LoadKind { Restore, User, Recording };
+    bool recordingCut = false;                    // the recording being loaded ended because the sample rate changed
     void loadFilesAsync (juce::Array<juce::File> files, LoadKind kind, juce::String activePath = {});
     void onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, const juce::String& activePath,
                         bool someRefused = false);

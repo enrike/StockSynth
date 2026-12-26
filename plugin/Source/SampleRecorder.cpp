@@ -132,6 +132,7 @@ void SampleRecorder::process (const float* outL, const float* outR, int n)
 void SampleRecorder::write (const float* const* chans, int n)
 {
     if (n <= 0 || full.load (std::memory_order_relaxed)) return;
+    if (! exactlyEqual (fileRate.load (std::memory_order_relaxed), sampleRate.load (std::memory_order_relaxed))) return;   // it would play at another pitch
     const SpinLock::ScopedTryLockType lock (writerLock);
     if (! lock.isLocked() || writer == nullptr) return;
     // stop exactly at the limit
@@ -153,12 +154,13 @@ bool SampleRecorder::start (const File& file, String& error)
     if (! file.getParentDirectory().createDirectory()) { error = "Cannot create " + file.getParentDirectory().getFullPathName(); return false; }
     std::unique_ptr<OutputStream> stream = std::make_unique<FileOutputStream> (file);
     if (static_cast<FileOutputStream*> (stream.get())->failedToOpen()) { error = "Cannot write " + file.getFullPathName(); return false; }
+    const double rate = sampleRate.load();
     const auto src = (RecSource) jlimit (0, kNumRecSources - 1, source.load());
     const int nch = sourceIsStereo (src) ? 2 : 1;
     // 32-bit float: StockSynth's output can go above 0 dBFS (limiter off, master up to +6 dB), nothing is clipped
     WavAudioFormat wav;
     auto w = wav.createWriterFor (stream, AudioFormatWriterOptions{}
-                                              .withSampleRate (sampleRate.load())
+                                              .withSampleRate (rate)
                                               .withNumChannels (nch)
                                               .withBitsPerSample (32)
                                               .withSampleFormat (AudioFormatWriterOptions::SampleFormat::floatingPoint));
@@ -169,6 +171,7 @@ bool SampleRecorder::start (const File& file, String& error)
         writer = std::move (tw);
     }
     currentFile = file;
+    fileRate = rate;
     framesWritten = 0;
     full = false;
     recSource = (int) src;

@@ -1,6 +1,6 @@
 # Status (handoff between Claude sessions)
 
-Guide: ecd9ad7 (ixi-juce-guide `main`; missing: SYNC.md row 26 a sound inside).
+Guide: 3bba800 (ixi-juce-guide `main`; missing: SYNC.md row 26 a sound inside).
 
 Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md and docs/ORIGINAL.md.
 

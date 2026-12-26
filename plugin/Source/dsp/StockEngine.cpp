@@ -343,8 +343,21 @@ void StockEngine::renderSample (Voice& v, const Params& p, float& outL, float& o
     outR += g * (v.m[2] * a + v.m[3] * b);
 }
 
-void StockEngine::process (float* outL, float* outR, int n, const Params& p) noexcept
+/** A host can send a value that is not a number. In a glide it would stay for ever, so it takes the default instead. */
+static Params withNumbers (Params p) noexcept
 {
+    const Params d;
+    auto fix = [] (float& v, float def) { if (! std::isfinite (v)) v = def; };
+    fix (p.masterDb, d.masterDb);
+    fix (p.range, d.range);
+    fix (p.pitchMin, d.pitchMin);
+    fix (p.pitchMax, d.pitchMax);
+    return p;
+}
+
+void StockEngine::process (float* outL, float* outR, int n, const Params& given) noexcept
+{
+    const Params p = withNumbers (given);
     for (int k = 0; k < n; ++k) { outL[k] = 0.0f; outR[k] = 0.0f; }
     if (n <= 0) return;
 

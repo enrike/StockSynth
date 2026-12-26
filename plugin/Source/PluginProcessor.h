@@ -71,7 +71,7 @@ private:
     void refreshStateCache();
     void handleAsyncUpdate() override;
     void forgetPendingState (juce::uint32 applied);
-    void timerCallback() override { refreshStateCache(); }
+    void timerCallback() override { endRecordingsOfAnotherRate(); refreshStateCache(); }
     juce::CriticalSection stateCacheLock;
     juce::MemoryBlock stateCache, pendingState;
     bool hasPendingState = false;
@@ -90,7 +90,8 @@ private:
     std::atomic<float>* pPanOn = nullptr;
     std::atomic<float>* pLimiter = nullptr;
 
-    double currentSampleRate = 44100.0;
+    void endRecordingsOfAnotherRate();       // SAMPLING and Rec WAV (ixi guide §6); message thread
+    std::atomic<double> currentSampleRate { 44100.0 }, recordingRate { 44100.0 };
     juce::AudioBuffer<float> monoScratch;
 
     juce::TimeSliceThread writerThread { "StockSynth recorder" };
