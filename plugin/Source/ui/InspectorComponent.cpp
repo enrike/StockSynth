@@ -109,7 +109,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     deleteAllBtn.setTooltip ("Empty the library (the files stay)");
     deleteAllBtn.onConfirm = [this] { model.deleteAllSamples(); };
     add ({ &sampleLbl, &sampleBox, &loadBtn, &deleteSampleBtn, &deleteAllBtn });
-    initRow (muteRow, "Mute", "Muted boxes stay silent inside the circle. Right-click a box: mute / unmute it");
+    initRow (muteRow, "Mute", "Muted boxes stay silent inside the circle. Double-click a box: mute / unmute it");
     muteRow.seg.onChange = [this] (bool on) { if (! updating) model.setMuteSelected (on); };
 
     // ---------------- MICROPHONE

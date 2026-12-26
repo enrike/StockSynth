@@ -36,6 +36,14 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;   // mutes the box
+    /** Esc: a drag goes back to where it began. False if there was none. */
+    bool cancelDrag();
+    std::function<void()> onImportSound;   // the box menu
+    /** The right button's menu (ixi guide §3): it acts on the selected boxes, this one among them. */
+    juce::PopupMenu boxMenu (int index) const;
+    enum MenuItem { itemMute = 1, itemImport, itemPlay, itemSound = 100 };
+    void boxMenuChosen (int index, int item, bool wasPlaying);
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override { hoverIndex = -1; }
     juce::String getTooltip() override;
@@ -61,13 +69,14 @@ private:
     ixi::BackImage::Scaled scaledImage;   // the user's image at the field's size
     juce::String guidesKey;
 
-    enum class Drag { None, Boxes, Box } drag = Drag::None;
+    enum class Drag { None, Boxes, Box, Menu } drag = Drag::None;
     int grabbedIndex = -1, hoverIndex = -1;
     juce::Point<float> dragStart;                          // px
     std::vector<std::pair<int, juce::Point<float>>> dragFrom;   // index -> normalised position at mouse down
     juce::Rectangle<float> box;
     bool boxAdds = false, moved = false, clickedInGroup = false;
-    std::set<int> boxBase;
+    std::set<int> boxBase, boxFrom;   // the selection a box selection adds to, and the one there was
+    int buttonsUpTicks = 0;
     juce::Point<float> lastMouse { -1.0f, -1.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FieldComponent)

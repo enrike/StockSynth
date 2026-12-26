@@ -210,7 +210,7 @@ void TopBar::paint (Graphics& g)
     {
         g.setColour (muted);
         g.setFont (sans (11.0f));
-        g.drawText (u8 ("Space Play \xc2\xb7 Click mic Carry \xc2\xb7 Drag Move \xc2\xb7 Right click Mute \xc2\xb7 1/2/3 Mode \xc2\xb7 A Auto \xc2\xb7 H Help"),
+        g.drawText (u8 ("Space Play \xc2\xb7 Click mic Carry \xc2\xb7 Drag Move \xc2\xb7 Double-click Mute \xc2\xb7 Right click Menu \xc2\xb7 1/2/3 Mode \xc2\xb7 A Auto \xc2\xb7 H Help"),
                     hintsArea, Justification::centredLeft, true);
     }
 }

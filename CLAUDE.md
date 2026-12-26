@@ -56,7 +56,7 @@
 
 ## Deliberate differences from the other ixi apps
 
-- Play / Stop button in the top bar and Space as in Slicer (StockSynth starts stopped); Esc also stops (Play off).
+- Play / Stop button in the top bar and Space as in Slicer (StockSynth starts stopped).
 - `new session` keeps the sample library (as SpinDrum and Lauki): the boxes go back to the grid with no sample.
-- Esc in full screen first puts a carried microphone down, then leaves full screen; only outside it does Esc stop.
+- Esc (guide §3) also puts a carried microphone down, as its first step.
 - Keys 1 / 2 / 3 choose the Mode (Stutter / Gap loop / Loop) for every box; A = Auto move (decision 12).

@@ -17,10 +17,11 @@ GET STARTED
 BOXES
 - Click selects a box; Shift / Ctrl / Cmd + click adds or removes boxes; drag on empty space to box-select (with those keys it adds). Ctrl / Cmd + A selects all.
 - Drag a box to move it (the selected boxes move together, and stop at the edges of the field). Arrow keys move the selection (Shift: faster). With a pitch Grid, a dragged box sticks to it.
-- A box that enters the circle starts its sample from the beginning; one that leaves fades out. A sounding box is filled with the colour of its height; a silent one is white and faint. Selected boxes have a red border.
+- A box that enters the circle starts its sample from the beginning; one that leaves fades out. A sounding box is filled with the colour of its height; a silent one is white and faint. Selected boxes have a blue frame.
 - The BOXES card acts on the selected boxes, or on every box when none is selected: its label says which (BOX 3, 3 BOXES, or ALL BOXES in amber).
 - Sample (BOXES card): picking a sample gives it to those boxes. Under it: Load Sample(s); delete (click twice) removes the sample shown from the library and the boxes that play it go silent; delete all (click twice) empties the library. The files on disk are never touched.
-- Mute (or right-click a box): the box stays silent inside the circle; muted boxes show a diagonal.
+- Right-click a box for its menu: mute, import sound, sound (the library) and stop / play. It acts on the selected boxes if that one is among them.
+- Mute (or double-click a box): the box stays silent inside the circle; muted boxes show a diagonal.
 - Hover over a box to see its sound, pitch, volume and pan (F switches this off).
 
 MICROPHONE
@@ -50,7 +51,8 @@ SESSIONS, SETTINGS, TOP BAR
 - new session (click twice): the boxes back in their grid with no sample, the microphone in the centre, default settings; the samples and the menu are kept. reset to default (click twice): every setting back to default; boxes, samples and sessions are kept.
 - The plugin state saved by your DAW includes the boxes, the microphone and the sample paths, which are reloaded automatically.
 - Top bar: Play / Stop; boxes sounding; L/R meters in dBFS with peak values (red above 0 dB, click to reset); master Vol; Rec WAV records the master output (24-bit stereo) to Music/StockSynth until you press Stop Rec.
-- Full Screen (V or F11) leaves only the field, to play live, project or record video; the sound goes on. Esc, V or F11 come back (Esc does not stop the sound there); move the pointer to the top for "Exit Full Screen". In a plugin the field fills the plugin window.
+- The panel button (a frame with its right part apart) hides or shows the panel.
+- The full screen button (four corners; V or F11) leaves only the field, to play live, project or record video; the sound goes on. Esc, V or F11 come back; move the pointer to the top for "Exit Full Screen". In a plugin the field fills the plugin window.
 - Standalone app: Options only has the audio settings; use Session to save and load.
 
 SHORTCUTS
@@ -58,14 +60,15 @@ Space ................. Play / stop
 1 / 2 / 3 ............. Mode: Stutter / Gap loop / Loop
 Arrows (+Shift) ....... Move the selected boxes
 Ctrl / Cmd + A ........ Select all boxes
-Right click ........... Mute / unmute a box
+Double-click .......... Mute / unmute a box
+Right click ........... Menu of the box
 A ..................... Auto move on / off
 P / X ................. Pan / pitch on or off
 F ..................... Info tooltip on / off
 G ..................... Show / hide guides
 V / F11 ............... Full screen: only the field (Esc, V or F11: back)
 R ..................... Sampling on / off
-Esc ................... Close this help / leave full screen / stop (Play off)
+Esc ................... One step back: cancel a drag, put the microphone down, close this help, leave full screen, select none (it never stops the sound)
 H / ? ................. This help
 
 StockSynth was first made by ixi software in 2004 (Macromedia Director); this is its JUCE version, by www.ixi-audio.net.

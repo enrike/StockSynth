@@ -5,6 +5,13 @@
 using namespace juce;
 using namespace stocksynth;
 
+// for isKeyReallyDown: X keysyms on Linux (JUCE's codes for this key are its own there)
+#if JUCE_LINUX || JUCE_BSD
+static constexpr int escapeSym = 0xff1b;
+#else
+static const int escapeSym = KeyPress::escapeKey;
+#endif
+
 StockSynthEditor::StockSynthEditor (StockSynthProcessor& p)
     : AudioProcessorEditor (p), proc (p), topBar (p), field (p.model),
       inspector (p.model, p.apvts)
@@ -23,6 +30,7 @@ StockSynthEditor::StockSynthEditor (StockSynthProcessor& p)
     exitFullBtn.setTooltip ("Back to the top bar and the panel (Esc, V or F11)");
     exitFullBtn.onClick = [this] { setFullScreenMode (false); };
     addChildComponent (exitFullBtn);
+    field.onImportSound = [this] { chooseSamples(); };
     auto& c = inspector.content;
     c.onToggleGuides = [this] { toggleGuides(); };
     c.onLoadSamples = [this] { chooseSamples(); };
@@ -130,6 +138,9 @@ void StockSynthEditor::timerCallback()
         if (show != exitFullBtn.isVisible()) { exitFullBtn.setVisible (show); if (show) exitFullBtn.toFront (false); }
     }
     keyStateChanged (false);
+    // an Esc that something else took (it closed a menu): its auto-repeat must not come here as a new press
+    if (escDown || ! isKeyReallyDown (escapeSym)) escTicks = 0;
+    else if (++escTicks >= 2) escDown = true;
     if (! focusedOnce && isShowing())   // once: the keys work without clicking first
     {
         focusedOnce = true;
@@ -142,6 +153,7 @@ bool StockSynthEditor::keyStateChanged (bool)
 {
     if (spaceDown && ! isKeyReallyDown (' ')) spaceDown = false;
     if (vDown && ! isKeyReallyDown ('v')) vDown = false;
+    if (escDown && ! isKeyReallyDown (escapeSym)) escDown = false;
     return false;
 }
 
@@ -151,17 +163,18 @@ bool StockSynthEditor::keyPressed (const KeyPress& k)
     const auto mods = k.getModifiers();
     if (k == KeyPress::escapeKey)
     {
+        // guide §3 "Esc never stops the sound": each press does one thing, the first that applies
+        if (escDown) return true;                // held down: it does not go on to the next one
+        escDown = true;
+        if (field.cancelDrag()) return true;
+        if (Desktop::getInstance().getMainMouseSource().isDragging()) return true;   // a slider in use: the boxes it acts on stay
+        if (model.micCarried) { const auto m = model.micPosition(); model.putDownMic (m.x, m.y); return true; }
         if (help.isVisible()) { help.setVisible (false); return true; }
-        unfocusAllComponents();
-        // in full screen, Esc first puts a carried microphone down, then leaves; it never cuts the sound there
-        if (fullScreen)
-        {
-            if (model.micCarried) { const auto m = model.micPosition(); model.putDownMic (m.x, m.y); }
-            else setFullScreenMode (false);
-            return true;
-        }
-        if (model.micCarried) { const auto m = model.micPosition(); model.putDownMic (m.x, m.y); }
-        model.setPlaying (false);      // every sound fades out (as Space)
+        const bool inTextBox = dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr;
+        grabKeyboardFocus();   // out of a menu or a text box; with no focus at all the keys would not get here (guide §10)
+        if (inTextBox) return true;
+        if (fullScreen) { setFullScreenMode (false); return true; }
+        model.clearSelection();
         return true;
     }
     if (dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr && ! help.isVisible()) return false;

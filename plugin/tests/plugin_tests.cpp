@@ -318,13 +318,12 @@ struct Runner : private Timer
                     editor->keyPressed (KeyPress (KeyPress::F11Key));
                     check (! editor->isFullScreenMode() && field.getY() == 44, "F11 again: back, field under the top bar");
                     editor->keyPressed (KeyPress (KeyPress::escapeKey));
-                    check (! m.isPlaying(), "Esc outside full screen stops (as before)");
+                    check (m.isPlaying(), "Esc outside full screen does not stop the sound either");
                     MemoryBlock st;
                     proc->getStateInformation (st);
                     const auto stx = AudioProcessor::getXmlFromBinary (st.getData(), (int) st.getSize());
                     check (stx != nullptr && stx->toString().contains ("foldedCards") && ! stx->toString().contains ("fullScreen"),
                            "full screen is not saved");
-                    m.setPlaying (true);   // as the steps below expect
                 }
                 // ---- cards that fold (ixi guide §3)
                 {
@@ -393,10 +392,30 @@ struct Runner : private Timer
                 editor->keyPressed (KeyPress ('h', {}, 'h'));
                 check (editor->getHelp().isVisible(), "H opens the help");
                 snapshot ("help.png");
+                editor->keyStateChanged (false);   // the last Esc was released
                 editor->keyPressed (KeyPress (KeyPress::escapeKey));
                 check (! editor->getHelp().isVisible() && m.isPlaying(), "Esc closes it (and only that)");
-                editor->keyPressed (KeyPress (KeyPress::escapeKey));
-                check (! m.isPlaying(), "Esc again: stop");
+                {
+                    // Esc never stops the sound: one press, one step back (ixi guide §3)
+                    auto esc = [&] { editor->keyStateChanged (false); editor->keyPressed (KeyPress (KeyPress::escapeKey)); };
+                    m.setSelection ({ 1, 2 });
+                    m.pickUpMic();
+                    esc();
+                    check (! m.micCarried && m.selected.size() == 2, "Esc puts a carried microphone down, and only that");
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));   // auto-repeat of the held key
+                    check (m.selected.size() == 2, "held down it does not go on to the next step");
+                    const auto from = m.boxes[1];
+                    const auto at = field.toPx (from.x, from.y);
+                    field.mouseDown (mouseAt (field, at));
+                    esc();
+                    check (m.selected.size() == 2 && ! field.cancelDrag(), "Esc cancels a drag and keeps the selection");
+                    esc();
+                    check (m.selected.empty(), "Esc again: none selected");
+                    for (int k = 0; k < 4; ++k) esc();
+                    check (m.isPlaying(), "and again: the sound goes on");
+                    editor->keyStateChanged (false);
+                }
+                m.setPlaying (false);
                 render (4, *proc);
                 const float rms = render (4, *proc);
                 check (rms < 1.0e-6f, "stopped: silence after the 30 ms fade (rms " + String (rms, 7) + ")");
@@ -531,7 +550,7 @@ struct Runner : private Timer
                 check (! m.micCarried && m.micPosition().getDistanceFrom ({ 0.3f, 0.3f }) < 0.01f, "click on empty space puts it down there");
                 m.centreMic();
 
-                // ---- boxes: click selects, drag moves the group (clamped), right click mutes, box selection
+                // ---- boxes: click selects, drag moves the group (clamped), double-click mutes, right click opens the menu
                 const auto b3 = field.toPx (m.boxes[3].x, m.boxes[3].y);
                 field.mouseDown (mouseAt (field, b3));
                 field.mouseUp (mouseAt (field, b3));
@@ -550,10 +569,37 @@ struct Runner : private Timer
                 for (auto& [i, p] : pos) if (i == 3) x3n = p.x;
                 check (clamped && std::abs ((x3n - m.boxes[3].x) - (x4n - x4)) < 1e-5f, "a dragged group stops at the edge, together");
                 const auto b2 = field.toPx (m.boxes[2].x, m.boxes[2].y);
-                field.mouseDown (mouseAt (field, b2, ModifierKeys::rightButtonModifier));
-                check (m.boxes[2].mute, "right click mutes");
-                field.mouseDown (mouseAt (field, b2, ModifierKeys::rightButtonModifier));
-                check (! m.boxes[2].mute, "right click again unmutes");
+                field.mouseDoubleClick (mouseAt (field, b2));
+                check (m.boxes[2].mute, "double-click mutes");
+                field.mouseDoubleClick (mouseAt (field, b2));
+                check (! m.boxes[2].mute, "double-click again unmutes");
+                {
+                    // ---- the right button opens the box's menu, at mouse up (ixi guide §3)
+                    const auto right = ModifierKeys (ModifierKeys::rightButtonModifier);
+                    field.mouseDown (mouseAt (field, b2, right));
+                    check (! m.boxes[2].mute && m.selected.count (2) == 0, "right button down: nothing yet");
+                    field.mouseUp (mouseAt (field, b2, right));
+                    check (m.selected == std::set<int> { 2 } && PopupMenu::dismissAllActiveMenus(), "right click: the menu, on that box");
+                    StringArray texts;
+                    const auto menu = field.boxMenu (2);
+                    for (PopupMenu::MenuItemIterator it (menu); it.next();) if (! it.getItem().isSeparator) texts.add (it.getItem().text);
+                    check (texts.joinIntoString ("|") == String (CharPointer_UTF8 ("Box 3|mute|import sound\xe2\x80\xa6|sound|stop")), "its items: " + texts.joinIntoString ("|"));
+                    m.setSelection ({ 2, 3 });
+                    using F = FieldComponent;
+                    field.boxMenuChosen (2, F::itemMute, true);
+                    check (m.boxes[2].mute && m.boxes[3].mute && ! m.boxes[1].mute, "menu: mute acts on the selected boxes");
+                    field.boxMenuChosen (2, F::itemMute, true);
+                    const int old2 = m.boxes[2].sampleId, old3 = m.boxes[3].sampleId;
+                    field.boxMenuChosen (2, F::itemSound + 1, true);
+                    check (m.boxes[2].sampleId == m.library[1]->id && m.boxes[3].sampleId == m.library[1]->id && ! m.boxes[2].mute, "menu: sound");
+                    m.boxes[2].sampleId = old2; m.boxes[3].sampleId = old3;
+                    m.pushAll();
+                    field.boxMenuChosen (2, F::itemPlay, false);
+                    check (m.isPlaying(), "menu: stop / play only if the state is the one it showed");
+                    field.boxMenuChosen (2, F::itemPlay, true);
+                    check (! m.isPlaying(), "menu: stop");
+                    m.setPlaying (true);
+                }
                 field.mouseMove (mouseAt (field, b2));
                 check (field.getTooltip().contains ("Box 3") && field.getTooltip().contains ("music_box"), "tooltip: box and sound");
                 ++step; return;

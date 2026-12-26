@@ -56,7 +56,7 @@ Everything that sounds runs on the audio thread (guide §6), so it works with th
 - **Pitch** follows the box while it moves, in every mode (decision 6): resampling at
   `2^(semitones/12) · fileRate / outputRate` with cubic Hermite (as Lauki / SpinDrum), the rate smoothed to avoid
   zipper noise. Pitch off → 0 semitones (fixes §6.2). Pan off → centre. Equal-power pan as Lauki.
-- **Mute** (right click): 20 ms fade to silence; unmute restarts the box like an entering one.
+- **Mute** (double-click): 20 ms fade to silence; unmute restarts the box like an entering one.
 - **Play / Stop** (`play` parameter, decision 11): stop fades every voice out in 30 ms (guide §6) and resets them;
   play starts the boxes inside the circle.
 - **Master**: master volume in dB (−60…+6, as the other apps), L/R peak meters, Rec WAV, number of sounding boxes
@@ -81,7 +81,7 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
 
 - **Top bar** (template): StockSynth + version + the ixi logo as the site link (`LogoLink`, no text link);
   **Play / Stop** (Space, as Slicer; shared `playIcon` / `stopIcon`); master box (sounding-boxes badge, L/R meters,
-  Vol); Rec WAV; Help; Hide Panel (`panelIcon` + text, 104 px).
+  Vol); Rec WAV; Help; Panel and Full Screen (icons only, 32 px, ixi guide §3).
 - **Field** (`ui/FieldComponent`): background colour (setting); optional pitch guide lines (G); the 16 boxes as
   16-unit squares, `#666666` border, filled with the colour of their height (the original's pastel hue ramp,
   stretched over the whole height, §6.3) while they sound, white and faint (17 %) when silent or muted, and
@@ -100,11 +100,11 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
     keeps its meter and state, SESSIONS the session's name, SETTINGS the grid or scale. First time SAMPLING and
     SESSIONS closed; then as left (`foldedCards` in the plugin state, not in the session files).
 - **Mouse** (original): click a box = select (Shift adds), drag = move (the group if several are selected); drag on
-  empty space = box selection; right click a box = mute; click the microphone = pick it up, next click on empty
+  empty space = box selection; double-click a box = mute; right click = its menu (mute, import sound…, sound ▸, stop / play); click the microphone = pick it up, next click on empty
   space = put it down there.
 - **Keys** (decision 12): Space play / stop · 1 / 2 / 3 modes · arrows move the selection (Shift × 5) ·
   Ctrl/Cmd+A select all · A auto move · P pan · X pitch · F tooltip · G guides · R sampling · H / ? help ·
-  Esc closes the help, otherwise stops all sounds (play off), as SpinDrum.
+  Esc one step back, never stops the sound (ixi guide §3).
 
 ## 6. Sessions
 

@@ -80,7 +80,9 @@ void FieldComponent::setRate (int hz)
 void FieldComponent::timerCallback()
 {
     // a drag whose mouse-up was lost (focus change...) must not stay on
-    if (drag != Drag::None && ! ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) endDrag();
+    // (a few ticks: the mouse-up of a normal click may still be on its way)
+    if (drag == Drag::None || ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) buttonsUpTicks = 0;
+    else if (++buttonsUpTicks >= 3) endDrag();
     repaint();
 }
 
@@ -289,10 +291,50 @@ void FieldComponent::paint (Graphics& g)
     }
 }
 
+// ---------------------------------------------------------------- the box menu (ixi guide §3, "Item context menu")
+PopupMenu FieldComponent::boxMenu (int index) const
+{
+    PopupMenu m, sound;
+    const auto* b = model.getBox (index);
+    if (b == nullptr) return m;
+    const int nsel = (int) model.selected.size();
+    m.addSectionHeader (nsel > 1 ? String (nsel) + " boxes" : "Box " + String (index + 1));
+    m.addItem (itemMute, b->mute ? "unmute" : "mute");
+    m.addItem (itemImport, u8 ("import sound\xe2\x80\xa6"));
+    for (size_t i = 0; i < model.library.size(); ++i)
+        sound.addItem (itemSound + (int) i, model.library[i]->name, true, model.library[i]->id == b->sampleId);
+    m.addSubMenu ("sound", sound, ! model.library.empty());
+    m.addSeparator();
+    m.addItem (itemPlay, model.isPlaying() ? "stop" : "play");
+    return m;
+}
+
+void FieldComponent::boxMenuChosen (int index, int item, bool wasPlaying)
+{
+    const auto* b = model.getBox (index);
+    if (b == nullptr) return;
+    if (item == itemMute) model.setMuteSelected (! b->mute);
+    else if (item == itemImport) { if (onImportSound) onImportSound(); }
+    else if (item == itemPlay) { if (model.isPlaying() == wasPlaying) model.togglePlay(); }   // it may have changed with the menu open
+    else if (item >= itemSound && item < itemSound + (int) model.library.size())
+        model.setSampleForSelection (model.library[(size_t) (item - itemSound)]->id);
+}
+
 // ---------------------------------------------------------------- mouse
+bool FieldComponent::cancelDrag()
+{
+    if (drag == Drag::None) return false;
+    if (drag == Drag::Boxes && moved) model.moveBoxes (dragFrom);
+    if (drag == Drag::Box) model.setSelection (boxFrom);
+    clickedInGroup = false;
+    endDrag();
+    return true;
+}
+
 void FieldComponent::endDrag()
 {
     drag = Drag::None;
+    buttonsUpTicks = 0;
     box = {};
     dragFrom.clear();
     grabbedIndex = -1;
@@ -310,8 +352,12 @@ void FieldComponent::mouseDown (const MouseEvent& e)
 
     if (mods.isPopupMenu())
     {
-        // right click: mute / unmute that box (original)
-        if (index >= 0) model.toggleMute (index);
+        // right button: the box's menu, at mouse up (the original muted: now a double-click)
+        if (index < 0) return;
+        drag = Drag::Menu;
+        moved = false;
+        grabbedIndex = index;
+        dragStart = pos;
         return;
     }
 
@@ -350,6 +396,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
     }
 
     boxAdds = mods.isShiftDown() || mods.isCommandDown() || mods.isCtrlDown();
+    boxFrom = model.selected;
     boxBase = boxAdds ? model.selected : std::set<int> {};
     if (! boxAdds) model.clearSelection();
     drag = Drag::Box;
@@ -379,11 +426,12 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
 {
     lastMouse = e.position;
     if (! ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) { endDrag(); return; }
-    if (model.micCarried && drag != Drag::Boxes)
+    if (model.micCarried && drag == Drag::None)
     {
         const auto n = toNorm (e.position);
         model.setMic (n.x, n.y);
     }
+    if (drag == Drag::Menu) { moved = moved || e.position.getDistanceFrom (dragStart) >= 4.0f; return; }
     if (drag == Drag::Boxes)
     {
         if (! moved && e.position.getDistanceFrom (dragStart) < 2.0f) return;
@@ -409,10 +457,31 @@ void FieldComponent::mouseUp (const MouseEvent&)
 {
     // a click (no drag) on a box of a group selects only it
     const int index = grabbedIndex;
+    if (drag == Drag::Menu)
+    {
+        const bool click = ! moved;
+        endDrag();
+        if (! click) return;
+        if (! model.selected.count (index)) model.selectOnly (index);
+        auto menu = boxMenu (index);
+        menu.setLookAndFeel (&getLookAndFeel());   // a menu takes JUCE's colours by itself
+        SafePointer<FieldComponent> safe (this);
+        menu.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, index, playing = model.isPlaying()] (int item)
+        {
+            if (safe != nullptr && item != 0) safe->boxMenuChosen (index, item, playing);
+        });
+        return;
+    }
     const bool selectIt = drag == Drag::Boxes && ! moved && clickedInGroup;
     clickedInGroup = false;
     if (drag != Drag::None) endDrag();
     if (selectIt) model.selectOnly (index);
+}
+
+void FieldComponent::mouseDoubleClick (const MouseEvent& e)
+{
+    if (e.mods.isPopupMenu() || e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown()) return;   // those select
+    if (const int index = boxAt (e.position); index >= 0) model.toggleMute (index);
 }
 
 void FieldComponent::mouseMove (const MouseEvent& e)

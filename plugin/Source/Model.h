@@ -165,7 +165,7 @@ public:
     std::vector<int> targetBoxes() const;
     bool actsOnAll() const { return selected.empty() || (int) selected.size() == NUM_BOXES; }
     void setMuteSelected (bool on);
-    void toggleMute (int index);                   // right click
+    void toggleMute (int index);                   // double-click on the field
     void setSampleForSelection (int sampleId);     // the Sample menu
     void boxChanged (const Box& b);                // writes the engine table
     void pushAll();
