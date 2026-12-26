@@ -122,7 +122,7 @@ the first time (see Install).
 | File | Contents |
 |------|----------|
 | `plugin/Source/dsp/StockEngine.*` | Audio engine (audio thread, no GUI): the 16 boxes, distance to the microphone → gain, the three modes, cubic resampling, pan, Auto move, fades |
-| `plugin/Source/dsp/PitchGrid.h` | Pitch grid (Off / Cents / Scale / Harmonic) and scales, same as Slicer, Lauki and SpinDrum |
+| `plugin/Source/ixi/snippets/PitchGrid.h` | Pitch grid (Off / Cents / Scale / Harmonic) and scales, the same file in every ixi app |
 | `plugin/Source/Model.*` | State and logic on the message thread: boxes, microphone, selection, sample library, sessions, sampling |
 | `plugin/Source/PluginProcessor.*` | Parameters, plugin state, Rec WAV |
 | `plugin/Source/SampleRecorder.*` | SAMPLING recorder (into `Music/StockSynth/recordings/rec-NNN.wav`), same as the other ixi apps |

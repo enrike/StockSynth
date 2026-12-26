@@ -165,13 +165,12 @@ void FieldComponent::paintGuides (Graphics& g)
         }
         else
         {
-            for (int st = (int) std::ceil (lo); st <= (int) std::floor (hi); ++st)
+            auto note = [&] (double st, bool octave)
             {
-                const bool octave = st % 12 == 0;
-                if (p.pitchGrid == PitchGrid::Scale && ! inScale (st, p.scale)) continue;
-                if (! octave && semitonePx < 4.0f) continue;
-                hline ((double) st, octave ? (st == 0 ? 0.22f : 0.15f) : 0.06f, {});
-            }
+                if (octave || semitonePx >= 4.0f) hline (st, octave ? (std::abs (st) < 0.5 ? 0.22f : 0.15f) : 0.06f, {});
+            };
+            if (p.pitchGrid == PitchGrid::Scale) forEachScaleNote (p.scale, lo, hi, note);   // may lie between semitones (Pelog)
+            else for (int st = (int) std::ceil (lo); st <= (int) std::floor (hi); ++st) note (st, st % 12 == 0);
         }
         // numbered references, always at least 3 in view whatever the range (ixi guide §3): a full line with Off /
         // Cents, a short tick at the left with Scale / Harmonic (their full lines are the grid's own notes)

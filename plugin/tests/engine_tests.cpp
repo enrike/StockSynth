@@ -433,6 +433,18 @@ void testMasterAndMeters()
     check (r.finite(), "no NaN / inf");
 }
 
+void testScales()
+{
+    // a scale's notes may lie between semitones: Pelog has one at 670 cents
+    Params p;
+    p.pitchOn = true; p.pitchMin = -12; p.pitchMax = 12;
+    p.pitchGrid = PitchGrid::Scale;
+    p.scale = kDefaultScale;               // minor pentatonic: 0 3 5 7 10
+    check (near (StockEngine::pitchFor (0.5f + 1.2f / 24, p), 0.0, 1e-9), "Scale grid: 1.2 st goes to 0");
+    for (int i = 0; i < kNumScales; ++i) if (std::string (kScales[i].id) == "pelog") p.scale = i;
+    check (near (StockEngine::pitchFor (0.5f + 6.4f / 24, p), 6.7, 1e-9), "Pelog: 6.4 st goes to 6.7");
+}
+
 void testPitchLabels()
 {
     // at least 3 numbered pitch references in any range (ixi guide §3); margin = 16 px of a 900 px field
@@ -494,6 +506,7 @@ int main (int argc, char** argv)
     testRetired();
     testAutoMove();
     testMasterAndMeters();
+    testScales();
     testPitchLabels();
     testStress();
     std::printf ("%s: %d checks, %d failures (%.0f Hz)\n", failures ? "FAILED" : "OK", checks, failures, SR);

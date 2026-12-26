@@ -23,10 +23,26 @@
 #include <cstdint>
 #include <vector>
 
-#include "PitchGrid.h"
+#include "../ixi/snippets/PitchGrid.h"
 
 namespace stocksynth
 {
+
+// the pitch grid and its scales: the same file in every ixi app
+using ixi::PitchGrid;
+using ixi::kNumPitchGrids;
+using ixi::kPitchGridIds;
+using ixi::kPitchGridNames;
+using ixi::kScales;
+using ixi::kNumScales;
+using ixi::kDefaultScale;
+using ixi::pitchGridFromIndex;
+using ixi::clampScale;
+using ixi::forEachScaleNote;
+using ixi::harmonicCount;
+using ixi::harmonicSemitones;
+using ixi::quantisePitch;
+using ixi::pitchLabelStepCents;
 
 constexpr int NUM_BOXES = 16;          // as the original (decision 2)
 constexpr int MAX_SAMPLES = 512;       // sample library slots

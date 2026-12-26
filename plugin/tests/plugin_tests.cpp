@@ -258,6 +258,49 @@ struct Runner : private Timer
                     shot (-12, 12, 3, "guides_12_harmonic.png");
                     shot (-12, 12, 0, "guides_12_off.png");
                 }
+                // ---- scales with notes between semitones (Pelog): the line, the dragged box and the pitch agree
+                {
+                    const char* ids[] = { "chromatic", "major", "minor", "dorian", "lydian", "penta", "minpenta", "hirajoshi", "whole",
+                                          "phrygian", "spanish", "harmminor", "pelog", "iwato", "bhairav", "diminished" };
+                    bool scaleOrder = kNumScales == 16, back = true;
+                    for (int i = 0; scaleOrder && i < kNumScales; ++i) scaleOrder = String (kScales[i].id) == ids[i];
+                    check (scaleOrder, "the scales keep their ids and order, the new ones at the end");
+                    const float y0b = m.boxes[0].y;
+                    m.setParam ("pitchGrid", (float) PitchGrid::Scale);
+                    for (int i = 0; scaleOrder && i < kNumScales; ++i)
+                    {
+                        m.setParam ("scale", (float) i);
+                        MemoryBlock mb;
+                        proc->getStateInformation (mb);
+                        StockSynthProcessor other;
+                        other.setStateInformation (mb.getData(), (int) mb.getSize());
+                        back = back && other.model.engineParams().scale == i;
+                    }
+                    check (back, "every scale comes back with the plugin state");
+                    m.setParam ("scale", 12.0f);
+                    check (m.toSessionJson()["settings"]["scale"].toString() == "pelog", "the session says pelog");
+                    const float at = 18.4f / 24.0f;   // +6.4 st in -12..+12
+                    check (std::abs (m.snapY (at) - 18.7f / 24.0f) < 1e-5f, "Pelog: a box dragged near +6.4 lands on +6.7");
+                    m.moveBoxes ({ { 0, { m.boxes[0].x, at } } });
+                    check (std::abs (m.pitchOf (m.boxes[0]) - 6.7) < 1e-6, "Pelog: and it plays +6.7");
+                    m.notifySettings();
+                    field.repaint();
+                    const auto img = field.createComponentSnapshot (field.getLocalBounds());
+                    const float H = (float) field.getHeight();
+                    const int col = 100;   // no box, no text there
+                    auto isLine = [&] (double st)
+                    {
+                        const int row = (int) std::round (H * (float) (1.0 - (st + 12.0) / 24.0));
+                        return img.getPixelAt (col, row) != img.getPixelAt (col, row - 3) && img.getPixelAt (col, row) != img.getPixelAt (col, row + 3);
+                    };
+                    check (isLine (6.7) && isLine (1.2) && isLine (2.7) && isLine (7.85) && isLine (-5.3) && isLine (0.0), "Pelog: a line on each of its notes");
+                    check (! isLine (7.0) && ! isLine (1.0) && ! isLine (3.0) && ! isLine (5.0), "Pelog: no line on the semitones beside them");
+                    snapshot ("guides_pelog.png", 2.0f);
+                    m.moveBoxes ({ { 0, { m.boxes[0].x, y0b } } });
+                    m.setParam ("scale", (float) kDefaultScale);
+                    m.setParam ("pitchGrid", 0.0f);
+                    m.notifySettings();
+                }
                 // ---- full screen (ixi guide §3): only the field; Esc leaves without stopping the sound
                 {
                     m.setPlaying (true);
