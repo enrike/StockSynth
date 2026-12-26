@@ -10,6 +10,7 @@
 
 #include "dsp/StockEngine.h"
 #include "SampleRecorder.h"
+#include "ixi/look/BackImage.h"
 #include "ixi/session/SessionStore.h"
 
 namespace stocksynth
@@ -95,7 +96,7 @@ public:
         virtual void settingsChanged() {}
         virtual void sessionsChanged() {}
         virtual void recorderChanged() {}
-        virtual void toast (const juce::String&) {}
+        virtual void toast (const juce::String&, bool /*isError*/) {}
     };
     void addListener (Listener* l) { listeners.add (l); }
     void removeListener (Listener* l) { listeners.remove (l); }
@@ -114,14 +115,14 @@ public:
     struct BackgroundImage
     {
         juce::String path, name, data, id;
-        float amount = 0.35f;   // mixed with the background colour
+        float amount = ixi::BackImage::kDefaultAmount;   // mixed with the background colour
         bool crop = false;      // Fit: Stretch (default) | Crop
         juce::Image image;      // loaded off the message thread, no larger than the screen needs
+        float brightness = 1.0f, cover = 1.0f;   // of the image: for the ink of the guides and the microphone
         bool isValid() const { return image.isValid(); }
         bool hasLink() const { return name.isNotEmpty() || path.isNotEmpty() || data.isNotEmpty(); }   // shown in the row
     };
     BackgroundImage bgImage;
-    static constexpr float kDefaultImageAmount = 0.35f;
     /** A PNG or JPG file becomes the background image, loaded in the background; if it cannot be read, a toast and the
         image there was stays. */
     void loadBackgroundImage (const juce::File&);
@@ -129,7 +130,6 @@ public:
     void setImageAmount (float a);
     void setImageCrop (bool c);
     bool isImageLoading() const { return imageLoads > 0; }
-    static juce::Image imageFromDataUrl (const juce::String&);   // sessions saved with a copy inside
     bool guidesVisible = false;
     /** Folded panel cards (1 SAMPLING, 2 SESSIONS, 4 SETTINGS): plugin state only, not in the session files.
         The first time SAMPLING and SESSIONS are closed (ixi guide §3, "Cards that fold"). */
@@ -215,7 +215,7 @@ public:
     ixi::SessionStore store { "StockSynth" };
     juce::var toSessionJson() const;
     bool applySessionJson (const juce::var& data, const juce::File& sessionFile);
-    juce::String selectSession (int index);        // applies a stored session; returns the toast message
+    juce::String selectSession (int index);        // applies a stored session; returns the toast message (an error: store.messageIsError)
     juce::String lastSessionNote;
     juce::String currentSampleName() const;
     void newSession();
@@ -229,7 +229,8 @@ public:
     void notifySettings()  { listeners.call ([] (Listener& l) { l.settingsChanged(); }); }
     void notifySessions()  { listeners.call ([] (Listener& l) { l.sessionsChanged(); }); }
     void notifyRecorder()  { listeners.call ([] (Listener& l) { l.recorderChanged(); }); }
-    void notifyToast (const juce::String& s) { listeners.call ([&s] (Listener& l) { l.toast (s); }); }
+    /** isError: something could not be done or found (a red toast, ixi guide §3). */
+    void notifyToast (const juce::String& s, bool isError = false) { listeners.call ([&s, isError] (Listener& l) { l.toast (s, isError); }); }
 
     juce::AudioFormatManager formats;
 
@@ -246,7 +247,11 @@ private:
     void applySettingsJson (const juce::var& settings);
     void applyLook (const juce::var& settings);
     void applyImage (const juce::var& image, const juce::File& sessionFile);
-    void startImageLoad (const juce::File&, bool fromUser);
+    /** Reads a picture on the loader thread; `done` on the message thread, unless another image came meanwhile. */
+    void readImage (std::function<ixi::BackImage::Picture()> read, std::function<void (ixi::BackImage::Picture)> done);
+    void setImage (const ixi::BackImage::Picture&);
+    juce::String missingImage;                     // name of the last session's image, if it was not found
+    bool lastSessionMisses = false;
     int imageGeneration = 0, imageLoads = 0;
     juce::File lookSessionFile;
     std::shared_ptr<int> lifeToken = std::make_shared<int> (0);   // async image loads check it

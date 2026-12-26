@@ -42,6 +42,8 @@ StockSynthEditor::StockSynthEditor (StockSynthProcessor& p)
         h = jmin (h, (int) d->userBounds.getHeight() - 60);
     }
     setSize (jmax (820, w), jmax (560, h));
+    ixi::ui::wheelOnlyScrolls (*this);
+    inspector.keepFocus();
     startTimerHz (15);
 }
 
@@ -241,42 +243,44 @@ void StockSynthEditor::filesDropped (const StringArray& paths, int, int)
     Array<File> files;
     for (auto& p : paths)
     {
-        File f (p);
-        if (f.isDirectory()) files.addArray (f.findChildFiles (File::findFiles, false));
-        else files.add (f);
+        const File f (p);
+        if (! f.isDirectory()) { files.add (f); continue; }
+        for (auto& inside : f.findChildFiles (File::findFiles, false))   // sample folders often bring a cover: not a background
+            if (! inside.hasFileExtension (ixi::BackImage::kExtensions)) files.add (inside);
     }
     openFiles (files);
+}
+
+/** After the dialog or a drop: opens the first session added and says both things. */
+void StockSynthEditor::sessionsImported (int index, const String& msg)
+{
+    auto& m = proc.model;
+    String text = msg;
+    bool isError = m.store.messageIsError;   // of the import; selecting sets it again
+    if (index >= 0)
+    {
+        text = m.selectSession (index) + " " + msg;
+        isError = isError || m.store.messageIsError;
+    }
+    m.notifySessions();
+    m.notifyToast (text, isError);
 }
 
 void StockSynthEditor::openFiles (const Array<File>& files)
 {
     auto& model = proc.model;
-    Array<File> audio;
-    String firstKey;
-    StringArray skipped;
-    int count = 0;
+    Array<File> audio, sessions;
     File image;
     for (auto& f : files)
     {
-        if (f.hasFileExtension ("png;jpg;jpeg")) { if (image == File()) image = f; continue; }   // the background image
-        if (! f.hasFileExtension ("json")) { audio.add (f); continue; }
-        const auto parsed = JSON::parse (f.loadFileAsString());
-        if (! model.store.isSessionObject (parsed)) { skipped.add (f.getFileName()); continue; }
-        {
-            const ScopedLock sl (model.store.lock);
-            model.store.sessions[f.getFileName()] = { f, parsed };
-        }
-        if (firstKey.isEmpty()) firstKey = f.getFileName();
-        ++count;
+        if (f.hasFileExtension (ixi::BackImage::kExtensions)) { if (image == File()) image = f; }   // the background image
+        else (f.hasFileExtension ("json") ? sessions : audio).add (f);
     }
-    if (count > 0 || ! skipped.isEmpty())
+    if (! sessions.isEmpty())
     {
-        int index = -1, i = 0;
-        for (auto& [key, e] : model.store.sessions) { if (key == firstKey) index = i; ++i; }
-        String msg = index >= 0 ? model.selectSession (index) : String ("Nothing imported.");
-        if (! skipped.isEmpty()) msg << " Not StockSynth sessions: " << skipped.joinIntoString (", ") << ".";
-        model.notifySessions();
-        model.notifyToast (msg);
+        int index = -1;
+        const auto msg = model.store.importFiles (sessions, index);
+        sessionsImported (index, msg);
     }
     if (! audio.isEmpty()) model.importAudioFiles (audio);
     if (image != File()) model.loadBackgroundImage (image);
@@ -285,7 +289,7 @@ void StockSynthEditor::openFiles (const Array<File>& files)
 void StockSynthEditor::chooseImage()
 {
     chooser = std::make_unique<FileChooser> ("Background image", File::getSpecialLocation (File::userPicturesDirectory),
-                                             "*.png;*.jpg;*.jpeg;*.PNG;*.JPG;*.JPEG");
+                                             ixi::BackImage::kPatterns);
     SafePointer<StockSynthEditor> safe (this);
     chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
                           [safe] (const FileChooser& fc)
@@ -315,7 +319,7 @@ void StockSynthEditor::saveSession()
     {
         if (safe == nullptr) return;
         safe->proc.model.notifySessions();
-        safe->proc.model.notifyToast (msg);
+        safe->proc.model.notifyToast (msg, safe->proc.model.store.messageIsError);
     });
 }
 
@@ -324,11 +328,6 @@ void StockSynthEditor::importSession()
     SafePointer<StockSynthEditor> safe (this);
     proc.model.store.importWithDialog (chooser, lastSessionDir, [safe] (int index, const String& msg)
     {
-        if (safe == nullptr) return;
-        auto& m = safe->proc.model;
-        String text = msg;
-        if (index >= 0) text = m.selectSession (index) + " " + msg;
-        m.notifySessions();
-        m.notifyToast (text);
+        if (safe != nullptr) safe->sessionsImported (index, msg);
     });
 }

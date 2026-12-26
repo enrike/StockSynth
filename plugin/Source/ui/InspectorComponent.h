@@ -11,14 +11,6 @@
 namespace stocksynth
 {
 
-/** The shared look + a two-value slider (pitch range). */
-class StockSynthLookAndFeel : public ixi::ui::IxiLookAndFeel
-{
-public:
-    void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos,
-                           juce::Slider::SliderStyle, juce::Slider&) override;
-};
-
 /** N equal segments, one selected (the Mode: Stutter / Gap loop / Loop); the look of ixi::ui::SegmentedToggle. */
 class ChoiceToggle : public juce::Component, public juce::SettableTooltipClient
 {
@@ -103,7 +95,7 @@ public:
 
     // for the tests
     juce::String scopeText() const { return boxesBadge.getText(); }
-    bool scopeIsAll() const { return boxesBadge.isAll(); }
+    bool scopeIsAll() const { return boxesAll; }
     bool muteMixed() const { return muteRow.seg.isMixed(); }
     bool muteShownOn() const { return muteRow.seg.getState(); }
     ixi::SessionRow sessionRow { "StockSynth" };
@@ -129,74 +121,16 @@ private:
 
     using Btn = ixi::ui::StyledButton;
     using Txt = ixi::ui::TextItem;
-    /** OFF / ON switch that can also show "mixed" (some boxes on, some off): neither side lit; a click sets all. */
-    class MixedToggle : public ixi::ui::SegmentedToggle
-    {
-    public:
-        using SegmentedToggle::SegmentedToggle;
-        void setMixed (bool m) { if (m != mixed) { mixed = m; repaint(); } }
-        bool isMixed() const { return mixed; }
-        void paint (juce::Graphics& g) override
-        {
-            if (! mixed) { SegmentedToggle::paint (g); return; }
-            auto r = getLocalBounds().toFloat().reduced (0.5f);
-            g.setColour (ixi::ui::slate100); g.fillRoundedRectangle (r, 3.0f);
-            g.setColour (ixi::ui::slate200); g.drawRoundedRectangle (r, 3.0f, 1.0f);
-            g.setColour (ixi::ui::muted);
-            g.setFont (ixi::ui::mono (10.0f));
-            g.drawText ("OFF", getLocalBounds().withWidth (getWidth() / 2), juce::Justification::centred, false);
-            g.drawText ("ON", getLocalBounds().withTrimmedLeft (getWidth() / 2), juce::Justification::centred, false);
-        }
-        void mouseDown (const juce::MouseEvent& e) override
-        {
-            if (! mixed) { SegmentedToggle::mouseDown (e); return; }
-            mixed = false;
-            const bool on = e.x >= getWidth() / 2;
-            setState (on);
-            repaint();
-            if (onChange) onChange (on);
-        }
-    private:
-        bool mixed = false;
-    };
-
-    /** The BOXES card's scope: "BOX 3", "3 BOXES", or a solid amber "ALL BOXES" (ixi guide §3). */
-    class ScopeBadge : public juce::Component, public juce::SettableTooltipClient
-    {
-    public:
-        void set (const juce::String& t, bool all)
-        {
-            if (t == text && all == allBoxes) return;
-            text = t; allBoxes = all; repaint();
-        }
-        const juce::String& getText() const { return text; }
-        bool isAll() const { return allBoxes; }
-        int getIdealWidth() const { return (int) std::ceil (ixi::ui::textWidth (ixi::ui::mono (9.0f), text)) + 16; }
-        void paint (juce::Graphics& g) override
-        {
-            auto r = getLocalBounds().toFloat().reduced (0.5f);
-            const auto bg = allBoxes ? ixi::ui::amber : juce::Colour (0xffdbeafe);
-            g.setColour (bg); g.fillRoundedRectangle (r, r.getHeight() / 2);
-            g.setColour (allBoxes ? ixi::ui::amber : juce::Colour (0xff93c5fd)); g.drawRoundedRectangle (r, r.getHeight() / 2, 1.0f);
-            g.setColour (allBoxes ? juce::Colours::white : juce::Colour (0xff1e40af));
-            g.setFont (ixi::ui::mono (9.0f));
-            g.drawText (text, getLocalBounds(), juce::Justification::centred, false);
-        }
-    private:
-        juce::String text;
-        bool allBoxes = false;
-    };
-
     struct ToggleRow
     {
         Txt name { ixi::ui::sans (11.0f), ixi::ui::slate700 };
-        MixedToggle seg;
+        ixi::ui::SegmentedToggle seg;
         explicit ToggleRow (juce::Colour c) : seg ("OFF", "ON", c) {}
     };
 
     // BOXES
     ixi::ui::Heading boxesHead { "Boxes" };
-    ScopeBadge boxesBadge;
+    ixi::ui::Badge boxesBadge;
     Btn selectAllBtn { "Select all", Btn::normal(), 11.0f }, selectNoneBtn { "Select none", Btn::normal(), 11.0f };
     Txt sampleLbl;
     Btn loadBtn { "Load Sample(s)", Btn::dark(), 11.0f };
@@ -221,7 +155,6 @@ private:
     ToggleRow pitchRow { juce::Colour (0xff059669) }, panRow { juce::Colour (0xff059669) };
 
     // SAMPLING
-    ixi::ui::Heading samplingHead { "Sampling" };
     ixi::ui::Badge recBadge;
     RecMeter recMeter;
     Txt recSourceLbl, recStartLbl, recStartVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
@@ -234,7 +167,6 @@ private:
     bool recBlink = false;
 
     // SESSIONS, SETTINGS
-    ixi::ui::Heading sessionsHead { "Sessions" }, settingsHead { "Settings" };
     ixi::ui::Badge sessionsBadge, settingsBadge;   // shown while the card is closed
     ixi::ui::ConfirmButton resetBtn { "reset to default", Btn::danger(), 10.0f };
     // Background image (ixi guide §3): Image [Load Image | name][x]; with an image, Amount and Fit
@@ -245,25 +177,9 @@ private:
     bool shownImage = false;
     void showImageRows();
 
-    /** The title line of a card that folds: a click anywhere on it opens or closes the card; draws the triangle. */
-    class FoldHead : public juce::Component, public juce::SettableTooltipClient
-    {
-    public:
-        std::function<void()> onClick;
-        bool open = true;
-        void paint (juce::Graphics& g) override
-        {
-            juce::Path p;
-            const float cx = 14.0f, cy = 15.0f;   // inside the card padding, on the title's line
-            if (open) p.addTriangle (cx - 4, cy - 2, cx + 4, cy - 2, cx, cy + 3);
-            else      p.addTriangle (cx - 2, cy - 4, cx - 2, cy + 4, cx + 3, cy);
-            g.setColour (ixi::ui::muted);
-            g.fillPath (p);
-        }
-        void mouseUp (const juce::MouseEvent& e) override { if (e.mouseWasClicked() && onClick) onClick(); }
-    };
     enum Fold { foldSampling = 1, foldSessions = 2, foldSettings = 4 };
-    FoldHead samplingFold, sessionsFold, settingsFold;
+    ixi::ui::FoldHead samplingFold { "Sampling" }, sessionsFold { "Sessions" }, settingsFold { "Settings" };
+    bool boxesAll = true;
     int shownFolded = -1;
     void applyFolds();
     void syncFoldBadges();
@@ -299,8 +215,16 @@ public:
         viewport.setBounds (getLocalBounds());
         content.setSize (getWidth() - (getHeight() < content.idealHeight() ? 8 : 0), content.idealHeight());
     }
+    /** A click on an empty part, a label or a button gives the keyboard to no menu (ixi guide §10). Once, with everything built. */
+    void keepFocus() { keepFocusOf (*this); }
     InspectorContent content;
 private:
+    static void keepFocusOf (juce::Component& c)
+    {
+        if (dynamic_cast<juce::ComboBox*> (&c) != nullptr) return;   // the menus still take it when clicked
+        if (! c.getWantsKeyboardFocus() || dynamic_cast<juce::Viewport*> (&c) != nullptr) c.setMouseClickGrabsKeyboardFocus (false);
+        for (auto* child : c.getChildren()) keepFocusOf (*child);
+    }
     juce::Viewport viewport;
 };
 

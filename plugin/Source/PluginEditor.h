@@ -44,16 +44,17 @@ public:
 
 private:
     void timerCallback() override;
-    void toast (const juce::String& s) override { toastView.show (s); toastView.toFront (false); }
+    void toast (const juce::String& s, bool isError = false) override { toastView.show (s, isError); toastView.toFront (false); }
     void toggleInspector();
     void toggleGuides();
     void chooseSamples();
     void chooseImage();
     void saveSession();
     void importSession();
+    void sessionsImported (int index, const juce::String& message);
 
     StockSynthProcessor& proc;
-    stocksynth::StockSynthLookAndFeel lnf;
+    ixi::ui::IxiLookAndFeel lnf;
     stocksynth::TopBar topBar;
     stocksynth::FieldComponent field;
     stocksynth::InspectorComponent inspector;

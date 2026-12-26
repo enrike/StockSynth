@@ -6,33 +6,6 @@ namespace stocksynth
 using namespace juce;
 using namespace ixi::ui;
 
-// ---------------------------------------------------------------- look: two-value slider
-void StockSynthLookAndFeel::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float minPos, float maxPos,
-                                            Slider::SliderStyle style, Slider& s)
-{
-    if (style != Slider::TwoValueHorizontal)
-    {
-        IxiLookAndFeel::drawLinearSlider (g, x, y, w, h, pos, minPos, maxPos, style, s);
-        return;
-    }
-    const float cy = (float) y + (float) h * 0.5f;
-    auto track = Rectangle<float> ((float) x, cy - 2.0f, (float) w, 4.0f);
-    g.setColour (slate200);
-    g.fillRoundedRectangle (track, 2.0f);
-    g.setColour (fg);
-    g.fillRect (Rectangle<float> (minPos, cy - 2.0f, maxPos - minPos, 4.0f));
-    const float r = 6.5f;
-    for (float p : { minPos, maxPos })
-    {
-        g.setColour (s.isMouseOverOrDragging() ? slate700 : fg);
-        g.fillEllipse (p - r, cy - r, r * 2, r * 2);
-        g.setColour (Colours::white);
-        g.drawEllipse (p - r + 0.5f, cy - r + 0.5f, r * 2 - 1, r * 2 - 1, 1.0f);
-    }
-}
-
-// ---------------------------------------------------------------- RegionEditor (from Lauki)
-
 // ---------------------------------------------------------------- RecMeter (from Lauki)
 static constexpr float RM_MIN = -60, RM_MAX = 6, RM_FLOOR = -90, RM_FALL = 22;
 
@@ -222,7 +195,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     panRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("panOn", on ? 1.0f : 0.0f); syncParams(); };
 
     // ---------------- SAMPLING (from Lauki)
-    add ({ &samplingHead, &recBadge, &recMeter });
+    add ({ &samplingFold, &recBadge, &recMeter });
     recMeter.setTooltip ("Level of the chosen source (the amber mark is the Start at level)");
     recSourceLbl.setText ("Source");
     for (int i = 0; i < kNumRecSources; ++i) recSourceBox.addItem (kRecSourceNames[i], i + 1);
@@ -243,18 +216,19 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     add ({ &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recStartLbl, &recThreshold, &recStartVal, &recBtn });
 
     // ---------------- SESSIONS, SETTINGS (ixi template); SAMPLING, SESSIONS and SETTINGS fold
-    add ({ &sessionsHead, &settingsHead, &sessionsBadge, &settingsBadge, &resetBtn });
-    for (auto* b : { &sessionsBadge, &settingsBadge, &recBadge }) b->setInterceptsMouseClicks (false, false);
-    recMeter.setInterceptsMouseClicks (false, false);
+    add ({ &sessionsFold, &settingsFold, &sessionsBadge, &settingsBadge, &resetBtn });
+    samplingFold.alsoOn (recBadge);
+    samplingFold.alsoOn (recMeter);
+    sessionsFold.alsoOn (sessionsBadge);
+    settingsFold.alsoOn (settingsBadge);
     resetBtn.setTooltip ("Back to the default settings (keeps the samples and the session list)");
     resetBtn.onConfirm = [this] { model.resetToDefault(); };
     sessionRow.setNewSessionTooltip ("Start again: the boxes back in their grid with no sample, default settings (the samples stay in the library)");
-    for (auto [f, h] : { std::pair<int, FoldHead*> { foldSampling, &samplingFold }, { foldSessions, &sessionsFold },
+    for (auto [f, h] : { std::pair<int, ixi::ui::FoldHead*> { foldSampling, &samplingFold }, { foldSessions, &sessionsFold },
                          { foldSettings, &settingsFold } })
     {
         const int fold = f;
-        h->onClick = [this, fold] { toggleCard (fold); };
-        addAndMakeVisible (h);
+        h->onToggle = [this, fold] { toggleCard (fold); };
     }
     bgLbl.setText ("Background");
     bgBtn.onClick = [this]
@@ -288,7 +262,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     imageClearBtn.onClick = [this] { model.clearBackgroundImage(); };
     amountLbl.setText ("Amount");
     amountSlider.setRange (0, 100, 0.0);              // pixel by pixel (guide §3); shown in whole %
-    amountSlider.setDoubleClickReturnValue (true, Model::kDefaultImageAmount * 100.0);
+    amountSlider.setDoubleClickReturnValue (true, ixi::BackImage::kDefaultAmount * 100.0);
     amountSlider.setTooltip ("How much of the image is seen over the background colour. Double-click: 35 %");
     amountSlider.onValueChange = [this] { if (! updating) model.setImageAmount ((float) amountSlider.getValue() / 100.0f); };
     fitLbl.setText ("Fit");
@@ -299,7 +273,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     initRow (infoRow, "Info tooltip (F)", "Hovering a box shows its sound, pitch, volume and pan");
     infoRow.seg.onChange = [this] (bool on) { if (! updating) { model.tooltipOn = on; model.notifySettings(); } };
     add ({ &sessionRow });
-    sessionRow.onSelect = [this] (int i) { model.notifyToast (model.selectSession (i)); };
+    sessionRow.onSelect = [this] (int i) { const auto msg = model.selectSession (i); model.notifyToast (msg, model.store.messageIsError); };
     sessionRow.onRemove = [this] (int i) { model.notifyToast (model.store.remove (i)); rebuildSessions(); };
     sessionRow.onSave = [this] { if (onSaveSession) onSaveSession(); };
     sessionRow.onImport = [this] { if (onImportSession) onImportSession(); };
@@ -351,12 +325,7 @@ void InspectorContent::applyFolds()
                                                        &imageLbl, &imageBtn })
         c->setVisible (settings);
     showImageRows();
-    samplingFold.open = sampling; sessionsFold.open = sessions; settingsFold.open = settings;
-    for (auto* h : { &samplingFold, &sessionsFold, &settingsFold })
-    {
-        h->setTooltip (h->open ? "Click to close this card" : "Click to open this card");
-        h->repaint();
-    }
+    samplingFold.setOpen (sampling); sessionsFold.setOpen (sessions); settingsFold.setOpen (settings);
     syncFoldBadges();
     resized();
     if (onHeightChanged) onHeightChanged();
@@ -367,7 +336,7 @@ void InspectorContent::syncFoldBadges()
     // closed, the title line still tells what matters (ixi guide §3); open, the controls say it
     String name = model.store.selectedIndex() >= 0 ? model.store.displayNames()[model.store.selectedIndex()]
                                                     : String (model.store.displayNames().isEmpty() ? "No sessions" : "None selected");
-    if (name.length() > 22) name = name.substring (0, 21) + u8 ("â¦");
+    if (name.length() > 22) name = name.substring (0, 21) + u8 ("\xe2\x80\xa6");
     sessionsBadge.set (name, Badge::Tone::neutral, false);
     sessionsBadge.setVisible (! isCardOpen (foldSessions));
     const int g = (int) std::lround (model.param ("pitchGrid"));
@@ -387,7 +356,8 @@ void InspectorContent::syncFromModel()
     // what the card acts on (ixi guide §3): the selected boxes, or every box when none is selected
     const bool all = model.actsOnAll();
     const auto targets = model.targetBoxes();
-    boxesBadge.set (all ? String ("ALL BOXES") : nsel == 1 ? "BOX " + String (*model.selected.begin() + 1) : String (nsel) + " BOXES", all);
+    boxesBadge.set (all ? String ("ALL BOXES") : nsel == 1 ? "BOX " + String (*model.selected.begin() + 1) : String (nsel) + " BOXES", all ? Badge::Tone::all : Badge::Tone::info);
+    boxesAll = all;
     boxesBadge.setTooltip (all ? "Sample and Mute act on every box. Click a box, Shift+click more or drag a frame to act on some only"
                                : "Sample and Mute act on the selected boxes. Click on empty space to act on every box");
     {
@@ -398,8 +368,8 @@ void InspectorContent::syncFromModel()
     selectNoneBtn.setEnabled (nsel > 0);
     int muted = 0;
     for (int i : targets) muted += model.boxes[(size_t) i].mute ? 1 : 0;
-    muteRow.seg.setState (muted == (int) targets.size());
-    muteRow.seg.setMixed (muted > 0 && muted < (int) targets.size());
+    if (muted > 0 && muted < (int) targets.size()) muteRow.seg.setMixed();
+    else muteRow.seg.setState (muted > 0);
 
     // the menu shows the sample of the target boxes if they share one; different ones: no sample, so any choice applies
     int shownId = 0;
@@ -667,11 +637,9 @@ void InspectorContent::resized()
     y += cardGap;
 
     // the title line of a card that folds: triangle, title, then what it shows on the right
-    auto foldHead = [&] (FoldHead& f, Heading& h, int fold)
+    auto foldHead = [&] (FoldHead& f, int fold)
     {
-        f.setBounds (x0, y - cardPad, cw, cardPad + 14 + (isCardOpen (fold) ? 6 : cardPad));
-        h.setBounds (ix + 12, y, h.getIdealWidth(), 14);
-        f.toFront (false);
+        f.setBounds (x0, y - cardPad, cw, isCardOpen (fold) ? FoldHead::kHeight : FoldHead::kClosed);
     };
     auto endCard = [&] (int top2) { cards.push_back ({ x0, top2, cw, y - top2 }); y += cardGap; };
 
@@ -679,10 +647,10 @@ void InspectorContent::resized()
     top = y;
     y += cardPad;
     {
-        foldHead (samplingFold, samplingHead, foldSampling);
+        foldHead (samplingFold, foldSampling);
         const int bw = recBadge.getIdealWidth();
         recBadge.setBounds (ix + iw - bw, y - 1, bw, 16);
-        const int titleW = samplingHead.getIdealWidth() + 8 + 12;
+        const int titleW = samplingFold.getTextEnd() - 10 + 4;
         const int slotW = (int) std::ceil (textWidth (mono (9.0f), u8 ("\xe2\x97\x8f REC 0:00.0"))) + 14;
         recMeter.setBounds (ix + titleW, y + 2, iw - titleW - slotW - 8, 10);
         y += 14;
@@ -705,7 +673,7 @@ void InspectorContent::resized()
     // ---- SESSIONS (folds; closed, the session's name)
     top = y;
     y += cardPad;
-    foldHead (sessionsFold, sessionsHead, foldSessions);
+    foldHead (sessionsFold, foldSessions);
     { const int bw = sessionsBadge.getIdealWidth(); sessionsBadge.setBounds (ix + iw - bw, y - 1, bw, 16); }
     y += 14;
     if (isCardOpen (foldSessions))
@@ -721,7 +689,7 @@ void InspectorContent::resized()
     // the app's own switches, reset to default
     top = y;
     y += cardPad;
-    foldHead (settingsFold, settingsHead, foldSettings);
+    foldHead (settingsFold, foldSettings);
     { const int bw = settingsBadge.getIdealWidth(); settingsBadge.setBounds (ix + iw - bw, y - 1, bw, 16); }
     y += 14;
     if (isCardOpen (foldSettings))

@@ -52,7 +52,7 @@ struct Runner : private Timer
     var imageSession;   // a session with a background image
     var savedSession;
     std::function<void()> onDone;
-    struct ToastCatcher : Model::Listener { String last; void toast (const String& t) override { last = t; } } toasts;
+    struct ToastCatcher : Model::Listener { String last; bool error = false; void toast (const String& t, bool e) override { last = t; error = e; } } toasts;
 
     float render (int blocks, StockSynthProcessor& p)
     {
@@ -346,6 +346,27 @@ struct Runner : private Timer
                     check (m.foldedCards == (1 | 2), "back to the first state");
                     check (! JSON::toString (m.toSessionJson()).contains ("folded"), "the folds are not in the session files");
                 }
+                // ---- the panel: icons in the bar, the wheel, and who gets the keyboard (ixi guide §3, §10)
+                {
+                    int sliders = 0, wheel = 0, takers = 0, menus = 0;
+                    String who;
+                    std::function<void (Component&, bool)> walk = [&] (Component& c, bool inPanel)
+                    {
+                        if (auto* sl = dynamic_cast<Slider*> (&c)) { ++sliders; wheel += sl->isScrollWheelEnabled() ? 1 : 0; }
+                        const bool menu = dynamic_cast<ComboBox*> (&c) != nullptr;
+                        if (inPanel) { menus += menu ? 1 : 0; if (! menu && ! c.getWantsKeyboardFocus() && c.getMouseClickGrabsKeyboardFocus()) { ++takers; who << " " << typeid (c).name(); } }
+                        if (! menu) for (auto* ch : c.getChildren()) walk (*ch, inPanel || &c == &editor->getInspector());
+                    };
+                    walk (*editor, false);
+                    check (sliders >= 6 && wheel == 0, "the mouse wheel moves none of the " + String (sliders) + " sliders");
+                    check (menus >= 4 && takers == 0, "a click on the panel gives the keyboard to no menu (" + String (menus) + " menus;" + who + ")");
+                    int icons = 0;
+                    for (auto* ch : editor->getTopBar().getChildren())
+                        if (auto* b = dynamic_cast<ixi::ui::StyledButton*> (ch))
+                            if (b->getTitle() == "Hide Panel" || b->getTitle() == "Full Screen")
+                                icons += b->isVisible() && b->getButtonText().isEmpty() && b->getWidth() == 32 && b->getTooltip().isNotEmpty() ? 1 : 0;
+                    check (icons == 2, "Panel and Full Screen: only the icon, with a tooltip");
+                }
                 // ---- SAMPLING Gain, one value per source (ixi guide §6)
                 {
                     const auto before = m.recSource();
@@ -406,6 +427,8 @@ struct Runner : private Timer
             {
                 if (! waitFor (! m.isImageLoading(), "broken image")) return;
                 check (m.bgImage.isValid() && m.bgImage.name == "score.png", "an unreadable file: the image there stays");
+                check (toasts.error && toasts.last.contains ("broken.jpg") && editor->getToast().isError(), "and a red toast says so: " + toasts.last);
+                snapshot ("toast_error.png", 2.0f);
                 m.guidesVisible = false;
                 m.setImageAmount (1.0f);
                 auto shot = field.createComponentSnapshot (field.getLocalBounds());
@@ -437,12 +460,18 @@ struct Runner : private Timer
                 oi->setProperty ("name", "old.png");
                 oi->setProperty ("data", "data:image/png;base64," + Base64::toBase64 (mo.getData(), mo.getDataSize()));
                 m.applySessionJson (old, {});
+                step = 204; return;
+            }
+            case 204:
+            {
+                if (! waitFor (! m.isImageLoading(), "image inside a session")) return;
+                const var sj = imageSession;
                 check (m.bgImage.isValid() && m.toSessionJson()["settings"]["image"]["data"].toString().startsWith ("data:image/png"),
                        "an old session with the image inside opens and keeps it");
                 m.resetToDefault();
                 check (! m.bgImage.hasLink(), "reset to default removes it");
                 m.applySessionJson (sj, {});
-                ++step; return;
+                step = 203; return;
             }
             case 203:
             {
@@ -777,7 +806,7 @@ struct Runner : private Timer
             case 14:
             {
                 if (! waitFor (! m.isLoading() && ! proc3->model.isLoading() && proc3->model.library.size() == 1, "robustness loads")) return;
-                check (m.library.size() == libBefore && toasts.last.contains ("longer than 30 minutes"),
+                check (m.library.size() == libBefore && toasts.error && toasts.last.contains ("longer than 30 minutes"),
                        "a file over 30 minutes is refused (" + toasts.last + ")");
                 auto& m3 = proc3->model;
                 m3.moveBoxes ({ { 0, { 1.0f, 0.5f } } });   // hard right: nothing on the left channel

@@ -413,7 +413,7 @@ void Model::importAudioFiles (const Array<File>& in)
 {
     Array<File> files;
     for (auto& f : in) if (f.existsAsFile() && isAudioFile (f)) files.add (f);
-    if (files.isEmpty()) { notifyToast ("No valid audio files found."); return; }
+    if (files.isEmpty()) { notifyToast ("No valid audio files found.", true); return; }
     struct NaturalSort { static int compareElements (const File& a, const File& b) { return a.getFileName().compareNatural (b.getFileName()); } };
     NaturalSort sorter;
     files.sort (sorter);
@@ -485,9 +485,9 @@ void Model::loadFilesAsync (Array<File> files, LoadKind kind, String activePath)
             auto* m = weak.get();
             if (m == nullptr) return;
             if (! tooLong.isEmpty())
-                m->notifyToast ("Not loaded (longer than " + String ((int) kMaxSampleSeconds / 60) + " minutes): " + tooLong.joinIntoString (", "));
+                m->notifyToast ("Not loaded (longer than " + String ((int) kMaxSampleSeconds / 60) + " minutes): " + tooLong.joinIntoString (", "), true);
             if (! noMemory.isEmpty())
-                m->notifyToast ("Not loaded (not enough memory): " + noMemory.joinIntoString (", "));
+                m->notifyToast ("Not loaded (not enough memory): " + noMemory.joinIntoString (", "), true);
             m->onFilesLoaded (std::move (*items), kind, activePath, ! tooLong.isEmpty() || ! noMemory.isEmpty());
         });
     });
@@ -498,7 +498,7 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
     loadingJobs = std::max (0, loadingJobs - 1);
     if (items.empty())
     {
-        if (kind != LoadKind::Restore && ! someRefused) notifyToast ("Could not decode any audio file.");
+        if (kind != LoadKind::Restore && ! someRefused) notifyToast ("Could not decode any audio file.", true);
         listeners.call ([] (Listener& l) { l.libraryChanged(); });
         return;
     }
@@ -541,7 +541,7 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
         notifySelection();
         return;
     }
-    if (added.empty()) { notifyToast ("The library is full (" + String (MAX_SAMPLES) + " samples)."); return; }
+    if (added.empty()) { notifyToast ("The library is full (" + String (MAX_SAMPLES) + " samples).", true); return; }
 
     // the first one loaded becomes the current sound and goes to the selected boxes (fixes ORIGINAL.md §6.6), or to
     // every box when none is selected (ixi guide §3, owner, Dec 2026; v0.2 gave it only to the boxes without a sample)
@@ -686,11 +686,11 @@ void Model::startRecorder()
     if (src != RecSource::Output && recorder.numInputs() == 0)
     {
         const String msg ("No audio input: enable one in Options > Audio/MIDI Settings (in a plugin, give StockSynth an input in the host)");
-        if (src != RecSource::InputPlusOutput) { notifyToast (msg + ", or record the StockSynth output."); return; }
+        if (src != RecSource::InputPlusOutput) { notifyToast (msg + ", or record the StockSynth output.", true); return; }
         notifyToast (msg + ": recording the StockSynth output only.");
     }
     String error;
-    if (! recorder.start (nextRecordingFile(), error)) { notifyToast ("Cannot record: " + error); return; }
+    if (! recorder.start (nextRecordingFile(), error)) { notifyToast ("Cannot record: " + error, true); return; }
     notifyRecorder();
 }
 
@@ -805,91 +805,78 @@ var Model::imageJson() const
     return var (o.release());
 }
 
+/** Changes when the file does, so that a corrected score is read again. */
+static String linkId (const File& f) { return f.getFullPathName() + "|" + String (f.getLastModificationTime().toMilliseconds()); }
+
+/** The same for the copy inside an old session. */
+static String copyId (const String& data) { return "i" + String::toHexString (data.hashCode64()); }
+
+void Model::setImage (const ixi::BackImage::Picture& p)
+{
+    bgImage.image = p.image;
+    bgImage.brightness = p.brightness;
+    bgImage.cover = p.cover;
+    notifySettings();
+}
+
 void Model::applyImage (const var& v, const File& sessionFile)
 {
-    if (! v.isObject() || (v["path"].toString().isEmpty() && v["name"].toString().isEmpty() && v["data"].toString().isEmpty()))
-    {
-        bgImage = {};
-        ++imageGeneration;
-        return;
-    }
-    const float amount = jlimit (0.0f, 1.0f, v["amount"].isVoid() ? kDefaultImageAmount : (float) (double) v["amount"]);
-    const bool crop = v["fit"].toString() == "crop";
+    ++imageGeneration;   // one still being read does not come back
+    missingImage = {};
     String name;
     const File f = ixi::SessionStore::resolveFile (v, sessionFile, name);
-    const String data = v["path"].toString().isEmpty() ? v["data"].toString() : String();
-    const bool same = bgImage.isValid() && ((f != File() && f.getFullPathName() == bgImage.path) || (data.isNotEmpty() && data == bgImage.data));
-    bgImage.amount = amount;
-    bgImage.crop = crop;
-    if (same) return;
-    bgImage.image = {};
-    bgImage.name = name;
-    bgImage.path = f != File() ? f.getFullPathName() : v["path"].toString();   // not found: the link stays
+    const String path = v["path"].toString(), data = path.isEmpty() ? v["data"].toString() : String();
+    if (! v.isObject() || (path.isEmpty() && name.isEmpty() && data.isEmpty())) { bgImage = {}; return; }
+    const bool found = data.isNotEmpty() || f != File();
+    const String id = data.isNotEmpty() ? copyId (data) : found ? linkId (f) : "missing|" + path + "|" + name;
+    if (bgImage.id != id) bgImage.image = {};
+    bgImage.id = id;
+    bgImage.name = name.isNotEmpty() ? name : String ("image");
+    bgImage.path = data.isEmpty() && found ? f.getFullPathName() : path;   // not found: the link stays
     bgImage.data = data;
-    bgImage.id = String (++imageGeneration);
-    if (f != File()) startImageLoad (f, false);
-    else if (data.isNotEmpty())
-    {
-        bgImage.image = imageFromDataUrl (data);
-        bgImage.name = name.isNotEmpty() ? name : String ("image");
-    }
-    else
-        notifyToast ("Background image not found: \"" + name + "\". The link stays in the session.");
+    bgImage.amount = (float) num (v["amount"], 0, 1, ixi::BackImage::kDefaultAmount);
+    bgImage.crop = v["fit"].toString() == "crop";
+    if (! found) { missingImage = bgImage.name; return; }
+    if (bgImage.image.isValid()) return;
+    readImage ([data, f] { return data.isNotEmpty() ? ixi::BackImage::unpack (data) : ixi::BackImage::load (f); },
+               [this, shown = bgImage.name] (ixi::BackImage::Picture p)
+               {
+                   if (p.ok()) setImage (p);
+                   else notifyToast ("Could not read the background image \"" + shown + "\".", true);
+               });
 }
 
-Image Model::imageFromDataUrl (const String& url)
+void Model::readImage (std::function<ixi::BackImage::Picture()> read, std::function<void (ixi::BackImage::Picture)> done)
 {
-    if (! url.startsWith ("data:image/") || ! url.contains ("base64,")) return {};
-    MemoryOutputStream decoded;
-    if (! Base64::convertFromBase64 (decoded, url.fromFirstOccurrenceOf ("base64,", false, false))) return {};
-    return ImageFileFormat::loadFrom (decoded.getData(), decoded.getDataSize());
-}
-
-void Model::startImageLoad (const File& f, bool fromUser)
-{
-    // as large as the biggest display needs, no larger (guide §3)
-    int maxSide = 1600;
-    if (MessageManager::getInstanceWithoutCreating() != nullptr)
-        for (auto& d : Desktop::getInstance().getDisplays().displays)
-            maxSide = std::max (maxSide, roundToInt (std::max (d.logicalBounds.getWidth(), d.logicalBounds.getHeight()) * d.scale));
     const int gen = ++imageGeneration;
     ++imageLoads;
     std::weak_ptr<int> alive = lifeToken;
-    loader.addJob ([this, f, fromUser, gen, maxSide, alive]
+    loader.addJob ([this, read, done, gen, alive]
     {
-        Image img = f.getSize() < 200 * 1024 * 1024 ? ImageFileFormat::loadFrom (f) : Image();
-        if (img.isValid() && std::max (img.getWidth(), img.getHeight()) > maxSide)
-        {
-            const double k = maxSide / (double) std::max (img.getWidth(), img.getHeight());
-            img = img.rescaled (std::max (1, roundToInt (img.getWidth() * k)), std::max (1, roundToInt (img.getHeight() * k)),
-                                Graphics::highResamplingQuality);
-        }
-        MessageManager::callAsync ([this, f, fromUser, gen, img, alive]
+        const auto picture = read();
+        MessageManager::callAsync ([this, picture, done, gen, alive]
         {
             if (alive.expired()) return;
             --imageLoads;
-            if (gen != imageGeneration) return;   // another image came meanwhile
-            if (! img.isValid())
-            {
-                notifyToast ("Could not read the image \"" + f.getFileName() + "\" (PNG or JPG).");
-                if (fromUser) return;   // the image there was stays
-            }
-            if (fromUser && ! bgImage.hasLink()) { bgImage.amount = kDefaultImageAmount; bgImage.crop = false; }
-            bgImage.image = img;
-            bgImage.path = f.getFullPathName();
-            bgImage.name = f.getFileName();
-            bgImage.data = {};
-            bgImage.id = String (gen);
-            notifySettings();
-            if (fromUser && img.isValid())
-                notifyToast ("Background image \"" + f.getFileName() + "\": only seen, it does not change the sound.");
+            if (gen == imageGeneration) done (picture);
         });
     });
 }
 
 void Model::loadBackgroundImage (const File& f)
 {
-    startImageLoad (f, true);
+    readImage ([f] { return ixi::BackImage::load (f); },
+               [this, f] (ixi::BackImage::Picture p)
+               {
+                   // the image that there was stays
+                   if (! p.ok()) { notifyToast ("Could not read \"" + f.getFileName() + "\" as an image (PNG or JPG).", true); return; }
+                   bgImage.path = f.getFullPathName();
+                   bgImage.name = f.getFileName();
+                   bgImage.data = {};
+                   bgImage.id = linkId (f);
+                   setImage (p);
+                   notifyToast ("Background image: \"" + f.getFileName() + "\". Amount and Fit are in SETTINGS.");
+               });
 }
 
 void Model::clearBackgroundImage()
@@ -1035,14 +1022,22 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     if (! toLoad.isEmpty()) note << "loading " << toLoad.size() << " sample" << (toLoad.size() == 1 ? "" : "s");
     if (! missing.isEmpty()) note << (note.isEmpty() ? "" : String::fromUTF8 (" \xc2\xb7 ")) << "missing: " << missing.joinIntoString (", ")
                                   << " (load them and the boxes link automatically)";
+    if (missingImage.isNotEmpty())
+    {
+        note << (note.isEmpty() ? "" : String::fromUTF8 (" \xc2\xb7 ")) << "background image not found: " << missingImage;
+        if (restoringState) notifyToast ("Background image not found: \"" + missingImage + "\".", true);
+    }
     lastSessionNote = note;
+    lastSessionMisses = ! missing.isEmpty() || missingImage.isNotEmpty();
     return true;
 }
 
 String Model::selectSession (int index)
 {
     lastSessionNote = {};
+    lastSessionMisses = false;
     String msg = store.select (index);
+    if (lastSessionMisses) store.messageIsError = true;   // told by the note below
     if (lastSessionNote.isNotEmpty()) msg = msg.upToLastOccurrenceOf (".", false, false) + String::fromUTF8 (" \xc2\xb7 ") + lastSessionNote + ".";
     notifySessions();
     return msg;
@@ -1106,6 +1101,8 @@ void takeImageData (const var& session, ImageMap& images)
     if (auto* o = img.getDynamicObject())
         if (img["data"].toString().isNotEmpty())
         {
+            // sessions saved again since the images are linked have no id of their own
+            if (img["id"].toString().isEmpty()) o->setProperty ("id", copyId (img["data"].toString()));
             images[img["id"].toString()] = img["data"].toString();
             o->setProperty ("data", var());
         }

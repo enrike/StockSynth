@@ -53,10 +53,12 @@ private:
     void paintMic (juce::Graphics&);
     void endDrag();
     void updateCursor();
+    void setRate (int hz);
     juce::Colour ink() const;     // the microphone: black on light backgrounds, light grey on dark ones (original)
 
     Model& model;
     juce::Image guides;
+    ixi::BackImage::Scaled scaledImage;   // the user's image at the field's size
     juce::String guidesKey;
 
     enum class Drag { None, Boxes, Box } drag = Drag::None;

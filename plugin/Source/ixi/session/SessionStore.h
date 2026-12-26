@@ -41,10 +41,16 @@ public:
     std::function<bool (const juce::var&, const juce::File&)> apply;          // apply a session (file = where it came from)
     std::function<bool (const juce::var&)> looksValid;                         // extra checks (required keys), optional
 
+    juce::StringArray olderNames;   // names the app had before: their sessions open too. Set it before addPreset / fromState
+
     // ---- list -------------------------------------------------------------------------
     juce::CriticalSection lock;
     std::map<juce::String, Entry> sessions;   // ordered by file name, as shown in the combo
     juce::String selected;                    // key of the current session, empty = none
+
+    /** Is the last message given (by select, remove, importFiles, or to a `done`) an error? For the red toast:
+        toast.show (message, store.messageIsError). Message thread. */
+    bool messageIsError = false;
 
     juce::StringArray displayNames() const
     {
@@ -83,13 +89,15 @@ public:
     {
         if (! v.isObject()) return false;
         const auto app = v["app"];
-        if (app.isString() && ! app.toString().equalsIgnoreCase (appName)) return false;   // another app's session
+        if (app.isString() && ! app.toString().equalsIgnoreCase (appName) && ! olderNames.contains (app.toString(), true))
+            return false;   // another app's session
         return looksValid == nullptr || looksValid (v);
     }
 
     /** Applies a stored session; returns the message for the status / toast. */
     juce::String select (int index, const juce::StringArray& missingSamples = {})
     {
+        messageIsError = false;
         const auto key = keyAt (index);
         if (key.isEmpty()) return {};
         Entry e;
@@ -97,7 +105,9 @@ public:
             const juce::ScopedLock sl (lock);
             e = sessions[key];
         }
-        if (apply == nullptr || ! apply (e.data, e.file)) return "Could not apply session \"" + niceName (key) + "\".";
+        const bool applied = apply != nullptr && apply (e.data, e.file);
+        messageIsError = ! applied || ! missingSamples.isEmpty();
+        if (! applied) return "Could not apply session \"" + niceName (key) + "\".";
         {
             const juce::ScopedLock sl (lock);
             selected = key;
@@ -109,6 +119,7 @@ public:
 
     juce::String remove (int index)
     {
+        messageIsError = false;
         const juce::ScopedLock sl (lock);
         const auto key = keyAt (index);
         if (key.isEmpty()) return {};
@@ -153,6 +164,7 @@ public:
                                   const auto data = snapshot != nullptr ? snapshot() : juce::var();
                                   if (! f.replaceWithText (juce::JSON::toString (data)))
                                   {
+                                      messageIsError = true;
                                       done ("Could not write \"" + f.getFileName() + "\".");
                                       return;
                                   }
@@ -162,8 +174,35 @@ public:
                                       sessions[f.getFileName()] = { f, data };
                                       selected = f.getFileName();
                                   }
+                                  messageIsError = false;
                                   done ("Saved \"" + f.getFileName() + "\".");
                               });
+    }
+
+    /** Adds session files to the list (from the dialog, or dropped on the window); returns the message.
+        indexToSelect: the first one added, or -1. */
+    juce::String importFiles (const juce::Array<juce::File>& files, int& indexToSelect)
+    {
+        juce::String firstKey;
+        juce::StringArray skipped;
+        int count = 0;
+        for (const auto& f : files)
+        {
+            const auto parsed = juce::JSON::parse (f.loadFileAsString());   // keep the var alive
+            if (! isSessionObject (parsed)) { skipped.add (f.getFileName()); continue; }
+            const juce::ScopedLock sl (lock);
+            sessions[f.getFileName()] = { f, parsed };
+            if (firstKey.isEmpty()) firstKey = f.getFileName();
+            ++count;
+        }
+        auto msg = count == 0 ? juce::String ("Nothing imported.")
+                              : "Imported " + juce::String (count) + (count > 1 ? " sessions." : " session.");
+        messageIsError = ! skipped.isEmpty();
+        if (messageIsError) msg << " Not " << appName << " sessions: " << skipped.joinIntoString (", ") << ".";
+        indexToSelect = -1;
+        int i = 0;
+        for (auto& [key, e] : sessions) { if (key == firstKey) indexToSelect = i; ++i; }
+        return msg;
     }
 
     /** Import dialog (several files). Returns via `done` the index to select, or -1. */
@@ -178,24 +217,8 @@ public:
                                   const auto picked = fc.getResults();
                                   if (picked.isEmpty()) return;
                                   lastDirectory = picked.getFirst().getParentDirectory();
-                                  juce::String firstKey;
-                                  juce::StringArray skipped;
-                                  int count = 0;
-                                  for (const auto& f : picked)
-                                  {
-                                      const auto parsed = juce::JSON::parse (f.loadFileAsString());   // keep the var alive
-                                      if (! isSessionObject (parsed)) { skipped.add (f.getFileName()); continue; }
-                                      const juce::ScopedLock sl (lock);
-                                      sessions[f.getFileName()] = { f, parsed };
-                                      if (firstKey.isEmpty()) firstKey = f.getFileName();
-                                      ++count;
-                                  }
-                                  juce::String msg = count == 0 ? juce::String ("Nothing imported.")
-                                                                : "Imported " + juce::String (count) + (count > 1 ? " sessions." : " session.");
-                                  if (! skipped.isEmpty())
-                                      msg << " Not " << appName << " sessions: " << skipped.joinIntoString (", ") << ".";
-                                  int index = -1, i = 0;
-                                  for (auto& [key, e] : sessions) { if (key == firstKey) index = i; ++i; }
+                                  int index = -1;
+                                  const auto msg = importFiles (picked, index);
                                   done (index, msg);
                               });
     }

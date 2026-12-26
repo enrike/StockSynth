@@ -17,7 +17,7 @@ FieldComponent::FieldComponent (Model& m) : model (m)
     model.addListener (this);
     setOpaque (true);
     setRepaintsOnMouseActivity (false);
-    startTimerHz (15);
+    setRate (15);
 }
 
 FieldComponent::~FieldComponent() { model.removeListener (this); }
@@ -62,9 +62,18 @@ bool FieldComponent::isOnMic (Point<float> px) const
 
 Colour FieldComponent::ink() const
 {
-    // the original: light grey (200, 200, 200) when R + G + B < 300
+    // the original: light grey (200, 200, 200) when R + G + B < 300; with an image, of what is seen of both
     const auto c = model.background;
-    return c.getRed() + c.getGreen() + c.getBlue() < 300 ? Colour (0xffc8c8c8) : Colours::black;
+    const auto& bi = model.bgImage;
+    const float k = bi.isValid() ? bi.amount * bi.cover : 0.0f;
+    const float light = (float) (c.getRed() + c.getGreen() + c.getBlue()) * (1.0f - k) + 765.0f * bi.brightness * k;
+    return light < 300.0f ? Colour (0xffc8c8c8) : Colours::black;
+}
+
+/** Only when it changes: every startTimer begins the wait again, and from mouseMove it would stop the field. */
+void FieldComponent::setRate (int hz)
+{
+    if (getTimerInterval() != 1000 / hz) startTimer (1000 / hz);
 }
 
 // ---------------------------------------------------------------- timer
@@ -77,8 +86,8 @@ void FieldComponent::timerCallback()
 
 void FieldComponent::updateCursor()
 {
-    if (model.micCarried) { setMouseCursor (MouseCursor::CrosshairCursor); startTimerHz (60); return; }
-    if (drag == Drag::None) startTimerHz (15);
+    if (model.micCarried) { setMouseCursor (MouseCursor::CrosshairCursor); setRate (60); return; }
+    if (drag == Drag::None) setRate (15);
     if (drag == Drag::Boxes) setMouseCursor (MouseCursor::DraggingHandCursor);
     else if (hoverIndex >= 0) setMouseCursor (MouseCursor::DraggingHandCursor);
     else if (lastMouse.x >= 0 && ! model.flag ("autoMove") && isOnMic (lastMouse)) setMouseCursor (MouseCursor::PointingHandCursor);
@@ -106,15 +115,9 @@ void FieldComponent::paintGuides (Graphics& g)
     Graphics gg (guides);
     gg.fillAll (model.background);
     // the user's background image, mixed with the colour by Amount (ixi guide §3): drawn once into this cached layer
-    if (const auto& bi = model.bgImage; bi.isValid() && bi.amount > 0.0f)
-    {
-        gg.setImageResamplingQuality (Graphics::highResamplingQuality);
-        gg.setOpacity (bi.amount);
-        const auto area = getLocalBounds().toFloat();
-        if (bi.crop) gg.drawImage (bi.image, area, RectanglePlacement::centred | RectanglePlacement::fillDestination);
-        else         gg.drawImage (bi.image, area, RectanglePlacement::stretchToFit);
-        gg.setOpacity (1.0f);
-    }
+    if (const auto& bi = model.bgImage; bi.isValid())
+        ixi::BackImage::draw (gg, getLocalBounds().toFloat(), bi.image, bi.amount, bi.crop, scaledImage);
+    else scaledImage = {};
     if (! model.guidesVisible) { g.drawImageAt (guides, 0, 0); return; }
 
     const float W = (float) getWidth(), H = (float) getHeight();
@@ -330,7 +333,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         dragFrom.clear();
         for (int i : model.selected) dragFrom.push_back ({ i, { model.boxes[(size_t) i].x, model.boxes[(size_t) i].y } });
         updateCursor();
-        startTimerHz (60);
+        setRate (60);
         return;
     }
 
@@ -352,7 +355,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
     drag = Drag::Box;
     dragStart = pos;
     box = {};
-    startTimerHz (60);
+    setRate (60);
 }
 
 std::vector<std::pair<int, Point<float>>> FieldComponent::draggedPositions (Point<float> delta) const
