@@ -17,7 +17,15 @@ static void check (bool ok, const String& what)
     if (! ok) ++failures;
 }
 
-static File writeSine (const File& dir, const String& name, double sr, double secs, float freq, int channels)
+static void writeWav (const File& f, const AudioBuffer<float>& b)   // 48 kHz, 16 bits
+{
+    f.deleteFile();
+    std::unique_ptr<OutputStream> os = std::make_unique<FileOutputStream> (f);
+    auto w = WavAudioFormat().createWriterFor (os, AudioFormatWriterOptions {}.withSampleRate (48000).withNumChannels (b.getNumChannels()).withBitsPerSample (16));
+    if (w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+}
+
+static File writeSine (const File& dir, const String& name, double sr, double secs, float freq, int channels, float amp = 0.5f)
 {
     auto f = dir.getChildFile (name);
     f.deleteFile();
@@ -28,7 +36,7 @@ static File writeSine (const File& dir, const String& name, double sr, double se
     AudioBuffer<float> b (channels, n);
     for (int i = 0; i < n; ++i)
         for (int c = 0; c < channels; ++c)
-            b.setSample (c, i, 0.5f * std::sin (2.0f * MathConstants<float>::pi * freq * (float) i / (float) sr));
+            b.setSample (c, i, amp * std::sin (2.0f * MathConstants<float>::pi * freq * (float) i / (float) sr));
     w->writeFromAudioSampleBuffer (b, 0, n);
     return f;
 }
@@ -43,7 +51,7 @@ struct Runner : private Timer
 {
     File dir, shots, musicBox, tone, sessFile;
     std::unique_ptr<StockSynthProcessor> proc, proc2, proc3, proc4;
-    File longFile;
+    File longFile, pluck, loud;
     size_t libBefore = 0;
     std::unique_ptr<StockSynthEditor> editor, editor4;
     std::thread hostThread, audioThread;
@@ -868,6 +876,172 @@ struct Runner : private Timer
                 oldSession["settings"].getDynamicObject()->removeProperty ("limiter");
                 m.applySessionJson (oldSession, {});
                 check (m.flag ("limiter"), "a session from before the limiter: on");
+                step = 80; return;
+            }
+            // ---- presets (guide §5): four sessions inside the app, without samples
+            case 80:
+            {
+                proc4 = std::make_unique<StockSynthProcessor>();
+                proc4->prepareToPlay (48000, 512);
+                auto& m4 = proc4->model;
+                m4.addListener (&toasts);
+                check (m4.store.displayNames() == StringArray { "1 Calm", "2 Rhythm", "3 Melody", "4 Extreme" } && m4.store.selectedIndex() < 0,
+                       "a new app: the four presets, none selected");
+                bool clean = true, exact = true;
+                for (int i = 0; i < 4; ++i)
+                {
+                    const var d = std::next (m4.store.sessions.begin(), i)->second.data;
+                    const auto text = JSON::toString (d);
+                    clean = clean && ! text.containsIgnoreCase ("\"sample") && ! text.contains ("\"activeSample\"") && ! text.contains ("\"path\"") && ! text.contains ("\"image\"");
+                    m4.selectSession (i);
+                    // saved again it says the same: nothing in the files is out of range or misspelt
+                    const var now = m4.toSessionJson();
+                    now["settings"].getDynamicObject()->removeProperty ("aspect");   // of the window, not of the preset
+                    for (auto& p : now["settings"].getDynamicObject()->getProperties())
+                    {
+                        const bool same = p.value.isDouble() || p.value.isInt() ? std::abs ((double) p.value - (double) d["settings"][p.name]) < 1e-6
+                                                                                : p.value == d["settings"][p.name];
+                        if (! same) { exact = false; std::cout << "  differs: " << p.name.toString() << std::endl; }
+                    }
+                    exact = exact && now["settings"].getDynamicObject()->getProperties().size() == d["settings"].getDynamicObject()->getProperties().size()
+                            && (bool) now["mic"]["autoMove"] == (bool) d["mic"]["autoMove"] && now["boxes"].size() == NUM_BOXES && d["boxes"].size() == NUM_BOXES;
+                    m4.setParam ("autoMove", 0.0f);   // with it on the engine says where the microphone is
+                    exact = exact && m4.micPosition().getDistanceFrom ({ (float) d["mic"]["x"], (float) d["mic"]["y"] }) < 1e-3f;
+                    for (int k = 0; k < NUM_BOXES; ++k)
+                    {
+                        for (auto* key : { "x", "y", "mute" }) exact = exact && std::abs ((double) now["boxes"][k][key] - (double) d["boxes"][k][key]) < 1.0e-4;
+                        // on the lines of its grid: what is seen is what sounds
+                        const auto p = m4.engineParams();
+                        const float y = m4.boxes[(size_t) k].y;
+                        exact = exact && std::abs (m4.pitchOf (m4.boxes[(size_t) k]) - (p.pitchMin + (double) y * (p.pitchMax - p.pitchMin))) < 0.02;
+                    }
+                }
+                check (clean, "the presets carry no samples, paths nor image");
+                check (exact, "the presets apply exactly as written, each box on its grid");
+                m4.selectSession (3);
+                const auto msg = m4.selectSession (0);
+                bool silent = true;
+                for (auto& b : m4.boxes) silent = silent && b.sampleId == 0;
+                check (silent && msg == "Preset \"1 Calm\" loaded. Load a sample to hear it." && ! m4.store.messageIsError, "nothing loaded: silent, and it says so: " + msg);
+                check (! m4.isPlaying(), "a preset does not press Play");
+                m4.selectOnly (2);   // even with a box selected, the first sound goes to all
+                m4.importAudioFiles ({ musicBox });
+                step = 81; return;
+            }
+            case 81:
+            {
+                auto& m4 = proc4->model;
+                if (! waitFor (m4.library.size() == 1 && ! m4.isLoading(), "sample for the preset")) return;
+                bool all = true;
+                for (auto& b : m4.boxes) all = all && b.sampleId == m4.library[0]->id;
+                check (all && toasts.last.contains ("on every box") && ! toasts.error, "the first sound goes to every box of the preset: " + toasts.last);
+                pluck = dir.getChildFile ("pluck.wav");
+                {
+                    // half a second, percussive, full scale
+                    AudioBuffer<float> b (1, 24000);
+                    for (int i = 0; i < 24000; ++i)
+                        b.setSample (0, i, std::exp (-(float) i / 5000.0f) * std::cos (MathConstants<float>::twoPi * 440.0f * (float) i / 48000.0f));
+                    writeWav (pluck, b);
+                }
+                loud = writeSine (dir, "loud.wav", 48000, 1.0, 440, 1, 1.0f);
+                m4.selected.clear();
+                m4.importAudioFiles ({ loud, pluck });
+                step = 82; return;
+            }
+            case 82:
+            {
+                auto& m4 = proc4->model;
+                if (! waitFor (m4.library.size() == 3 && ! m4.isLoading(), "more samples")) return;
+                auto idOf = [&] (const File& f) { for (auto& s : m4.library) if (s->path == f.getFullPathName()) return s->id; return 0; };
+                const int music = idOf (musicBox), sine = idOf (loud), pl = idOf (pluck);
+                m4.newSession();
+                for (auto& b : m4.boxes) b.sampleId = b.index == 0 ? sine : b.index < 8 ? pl : 0;
+                m4.pushAll();
+                m4.setSampleForSelection (music);   // the current sound, to all...
+                for (auto& b : m4.boxes) b.sampleId = b.index == 0 ? sine : b.index < 8 ? pl : 0;
+                m4.pushAll();
+                m4.bgImage.name = "mine.png"; m4.bgImage.path = "/nowhere/mine.png"; m4.bgImage.amount = 0.6f; m4.bgImage.crop = true;
+                const auto msg = m4.selectSession (2);
+                bool kept = true;
+                for (auto& b : m4.boxes) kept = kept && b.sampleId == (b.index == 0 ? sine : b.index < 8 ? pl : music);
+                check (kept && m4.library.size() == 3 && msg == "Preset \"3 Melody\" loaded.",
+                       "a preset keeps the samples and the sound of each box; one without any takes the current one: " + msg);
+                check (m4.bgImage.name == "mine.png" && std::abs (m4.bgImage.amount - 0.6f) < 0.001f && m4.bgImage.crop, "and the user's background image");
+                {
+                    // a normal session without them empties both, as before
+                    auto own = JSON::parse (JSON::toString (m4.toSessionJson()));
+                    own["settings"].getDynamicObject()->removeProperty ("image");
+                    own.getDynamicObject()->setProperty ("samples", Array<var>());
+                    m4.applySessionJson (own, {});
+                    bool empty = ! m4.bgImage.hasLink();
+                    for (auto& b : m4.boxes) empty = empty && b.sampleId == 0;
+                    check (empty, "a saved session with no samples empties the boxes, as before");
+                }
+                m4.setPlaying (true);
+                m4.selectSession (1);
+                check (m4.isPlaying(), "a preset does not stop the sound");
+                // the level, without the limiter: a sine at full scale, a short pluck and the music box, 20 s each
+                for (int id : { sine, pl, music })
+                    for (int i = 0; i < 4; ++i)
+                    {
+                        m4.setPlaying (false);
+                        render (8, *proc4);
+                        m4.selectSession (i);
+                        check (m4.flag ("limiter"), "the limiter is on in a preset");
+                        m4.setParam ("limiter", 0.0f);
+                        for (auto& b : m4.boxes) b.sampleId = id;
+                        m4.pushAll();
+                        m4.setPlaying (true);
+                        AudioBuffer<float> out (2, 48000 * 20);
+                        int quiet = 0, blocks = 0;
+                        for (int at = 0; at + 512 <= out.getNumSamples(); at += 512, ++blocks)
+                        {
+                            AudioBuffer<float> block (out.getArrayOfWritePointers(), 2, at, 512);
+                            block.clear();
+                            proc4->processBlock (block, midi);
+                            quiet += block.getMagnitude (0, 512) < 0.003f ? 1 : 0;
+                        }
+                        const float peak = out.getMagnitude (0, out.getNumSamples());
+                        const float rms = 0.5f * (out.getRMSLevel (0, 0, out.getNumSamples()) + out.getRMSLevel (1, 0, out.getNumSamples()));
+                        const auto name = m4.store.displayNames()[i];
+                        const String with = id == sine ? "sine" : id == pl ? "pluck" : "music_box";
+                        check (peak > 0.02f && peak < 1.0f, "\"" + name + "\" with " + with + ": peak " + String (Decibels::gainToDecibels (peak), 1)
+                                   + " dBFS, average " + String (Decibels::gainToDecibels (rms), 1) + ", silent " + String (100 * quiet / blocks) + " %");
+                        if (shots != File()) writeWav (shots.getChildFile (name + " (" + with + ").wav"), out);
+                    }
+                // the menu in the plugin state: a removed one stays removed, and states from before the presets show them
+                m4.store.remove (1);
+                MemoryBlock mb;
+                proc4->getStateInformation (mb);
+                {
+                    auto other = std::make_unique<StockSynthProcessor>();
+                    other->setStateInformation (mb.getData(), (int) mb.getSize());
+                    check (other->model.store.displayNames() == StringArray { "1 Calm", "3 Melody", "4 Extreme" }, "a removed preset stays removed");
+                    auto old = m4.toValueTree();
+                    old.removeProperty ("removedPresets", nullptr);
+                    check (! old["sessions"].toString().contains ("Calm"), "the state does not carry the presets");
+                    other->model.fromValueTree (old);
+                    check (other->model.store.displayNames().size() == 4, "a state from before the presets shows the four");
+                }
+                if (shots != File())
+                {
+                    const auto mine = m.toSessionJson();
+                    const bool playing = m.isPlaying();
+                    m.setPlaying (true);
+                    m.clearBackgroundImage();
+                    for (int i = 0; i < 4; ++i)
+                    {
+                        m.selectSession (i);
+                        render (150, *proc);
+                        editor->getToast().setVisible (false);
+                        snapshot ("preset_" + String (i + 1) + ".png");
+                    }
+                    m.applySessionJson (mine, {});
+                    m.store.selected = {};
+                    m.setPlaying (playing);
+                }
+                m4.removeListener (&toasts);
+                proc4.reset();
                 step = 8; return;
             }
             case 8:

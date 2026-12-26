@@ -108,6 +108,7 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
 
 ## 6. Sessions
 
+- Presets: `presets/*.json`, inside the binary (`SessionStore::addPreset`); sessions without the `samples` key (DECISIONS.md "Presets").
 Guide §5: JSON with `"app": "StockSynth"`, schema version, settings, samples (path + name), the 16 boxes (position,
 sample, mute) and the microphone (position, auto move). Name `stocksynth-<sample>-<date>.json`. Switching never
 starts or stops play; the boxes are moved and their sounds follow (a box whose sample changes restarts).

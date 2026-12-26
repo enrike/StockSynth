@@ -31,6 +31,7 @@ app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
   behind the field to play over. It is only seen; Amount and Fit (Stretch / Crop) set how. Sessions link it, like the samples.
 - **Sessions** store the 16 boxes, the microphone, the settings and the list of samples; you can switch between
   them while playing.
+- **Presets.** Four sessions inside the app (Calm, Rhythm, Melody, Extreme) that play with your own samples.
 - **Sampling** records an audio input, StockSynth's own output or both into a new sample (up to 1 minute), which
   is added to the library and given to the selected boxes (every box when none is selected). **Start at** waits for the sound before recording.
 - **Rec WAV** records what you hear to a WAV file. In a DAW, the main settings (Play, Range, Mode, Auto move…)

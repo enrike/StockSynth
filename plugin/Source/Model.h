@@ -245,14 +245,16 @@ private:
     SampleItem* findSample (const SampleRef& ref);
     int relinkPending();
     void retire (std::unique_ptr<SampleItem> item);
-    void applySettingsJson (const juce::var& settings);
-    void applyLook (const juce::var& settings);
+    void applySettingsJson (const juce::var& settings, bool withImage);
+    void applyLook (const juce::var& settings, bool withImage);
+    int soundForSilentBoxes();                     // after a preset with nothing loaded: its boxes take the current sound
     void applyImage (const juce::var& image, const juce::File& sessionFile);
     /** Reads a picture on the loader thread; `done` on the message thread, unless another image came meanwhile. */
     void readImage (std::function<ixi::BackImage::Picture()> read, std::function<void (ixi::BackImage::Picture)> done);
     void setImage (const ixi::BackImage::Picture&);
     juce::String missingImage;                     // name of the last session's image, if it was not found
     bool lastSessionMisses = false;
+    bool lastSessionSilent = false;                // it came without samples (a preset) and there is none loaded yet
     int imageGeneration = 0, imageLoads = 0;
     juce::File lookSessionFile;
     std::shared_ptr<int> lifeToken = std::make_shared<int> (0);   // async image loads check it

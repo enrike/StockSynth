@@ -131,6 +131,18 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - **Plugin state**: a parameter that a state does not have yet takes its default; JUCE leaves it as it was.
 - The local two-thumb slider, mixed toggle, amber badge and `FoldHead` are gone: they are in `IxiUiKit.h`.
 
+## Presets (2026-12-26, branch `session-presets`)
+
+- Guide §5: `presets/1 Calm.json`, `2 Rhythm`, `3 Melody`, `4 Extreme`, written by `scripts/make-presets.py`, inside the binary (`addPreset`).
+  A session without the `samples` key keeps each box's sound (also one still missing) and the user's image; a box without any takes the
+  current sound. The sessions the app saves always have the key, so they behave as before.
+- Nothing loaded: silent, and the toast says so; the first sound goes to every box without one, also with some selected (`soundForSilentBoxes`).
+- What they are: 1, seven low boxes far apart in the minor pentatonic (nine muted, to be woken up), the microphone wandering. 2, loops 2, 3,
+  4, 5 and 6 times the lowest pitch (harmonic grid) round a still microphone; the ones at the sides wait for it. 3, sixteen notes of Hirajoshi
+  and a small circle wandering. 4, Stutter over six octaves with the widest circle, wandering. None uses Gap loop (the owner doubts it).
+- Level: Vol of each is set so that a sound at full scale in every box, all in phase, stays under 0 dBFS wherever the microphone goes, without the limiter.
+- Stutter only plays the first 66 ms, so 4 is quiet with a sound that starts slowly.
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

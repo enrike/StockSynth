@@ -1,6 +1,6 @@
 # Status (handoff between Claude sessions)
 
-Guide: 820db02 (ixi-juce-guide `main`; missing: SYNC.md rows 9 presets, 26 a sound inside).
+Guide: 820db02 (ixi-juce-guide `main`; missing: SYNC.md row 26 a sound inside; row 9 presets is on `session-presets`).
 
 Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md and docs/ORIGINAL.md.
 
@@ -76,17 +76,14 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
 - Also on `next-version-6`: background image (guide §3, owner's OK): SETTINGS Image / Amount / Fit, dropped PNG /
   JPG, linked in the sessions like the samples (old sessions with a copy still open). Tests in `plugin_tests`.
 
-- **Where it stands (26 Dec 2026):** `next-version-6` (not merged) is being brought in line with guide 820db02, committed locally,
-  not pushed: seven more scales; red errors; icon-only Panel / Full Screen; the wheel only scrolls; `BackImage.h`; `FoldHead`, mixed
-  toggle and amber badge from `IxiUiKit.h`; the panel gives the keyboard to no menu; Esc never stops the sound; right button = the
-  box's menu, double-click = mute. All tests pass; menu, Esc, arrows and double-click also tried with real mouse and keys on
-  the Standalone (Xvfb). The owner has tried only up to the folding cards (build of 1d0b0b5).
-  Also: limiter at the output (row 30, not heard by anyone yet), plugin state from host threads (row 27), SAMPLING's start and `R` held
-  (row 29), CI concurrency and the full build before the tag (row 31).
-  Next: (1) ASan + UBSan, TSan and the full Release build of this; (2) push when the owner says so; (3) the four presets on `session-presets` (guide §5; `applySessionJson` must keep each box's sample and the
-  background image when a session has no `samples` / `image`), the owner listens before the merge; (4) the notes below.
-  To agree with the owner: the sound inside the app (row 26: `music_box`? may it be distributed?), `reverse sound` in the menu
-  (the engine does not play backwards), copying a sound with the right-drag (row 24).
+- **Where it stands (26 Dec 2026):** `next-version-6` (not merged) is in line with guide 820db02 and pushed (eff6e42) for the owner to try: seven more
+  scales; red errors; icon-only Panel / Full Screen; the wheel only scrolls; `BackImage.h`; `FoldHead`, mixed toggle and amber badge from
+  `IxiUiKit.h`; the panel gives the keyboard to no menu; Esc never stops the sound; right button = the box's menu, double-click = mute;
+  limiter at the output (row 30, StockSynth is the first: how it sounds is to be told to the guide session); plugin state from host threads
+  (row 27); SAMPLING's start and `R` held (row 29); full build before the tag (row 31). Release tests, ASan + UBSan and TSan clean (eff6e42).
+  `session-presets` (on top of it, local): the four presets, tests pass in the fast build. The owner listens before the merge.
+  Next: the notes below, one by one with the owner. To agree with the owner: the sound inside the app (row 26: `music_box`? may it be
+  distributed?), `reverse sound` in the menu (the engine does not play backwards), copying a sound with the right-drag (row 24).
 
 ## Owner's notes to think about (25 Dec 2026; written as said, nothing decided or built yet)
 

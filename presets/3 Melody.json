@@ -1,0 +1,126 @@
+{
+  "app": "StockSynth",
+  "version": 1,
+  "savedAt": "2026-12-26T20:00:00.000Z",
+  "settings": {
+    "masterVolumeDb": -2.5,
+    "range": 130,
+    "mode": "loop",
+    "pitchMin": -14,
+    "pitchMax": 14,
+    "pitchGrid": "scale",
+    "scale": "hirajoshi",
+    "pitchOn": true,
+    "panOn": true,
+    "limiter": true,
+    "background": "#ffffff",
+    "guides": true,
+    "tooltip": true
+  },
+  "boxes": [
+    {
+      "x": 0.08,
+      "y": 0.0714,
+      "mute": false
+    },
+    {
+      "x": 0.17,
+      "y": 0.3214,
+      "mute": false
+    },
+    {
+      "x": 0.13,
+      "y": 0.6071,
+      "mute": false
+    },
+    {
+      "x": 0.27,
+      "y": 0.1429,
+      "mute": false
+    },
+    {
+      "x": 0.33,
+      "y": 0.5,
+      "mute": false
+    },
+    {
+      "x": 0.24,
+      "y": 0.75,
+      "mute": false
+    },
+    {
+      "x": 0.43,
+      "y": 0.1786,
+      "mute": false
+    },
+    {
+      "x": 0.5,
+      "y": 0.3571,
+      "mute": false
+    },
+    {
+      "x": 0.4,
+      "y": 0.7857,
+      "mute": false
+    },
+    {
+      "x": 0.58,
+      "y": 0.5714,
+      "mute": false
+    },
+    {
+      "x": 0.62,
+      "y": 0.0714,
+      "mute": false
+    },
+    {
+      "x": 0.67,
+      "y": 0.75,
+      "mute": false
+    },
+    {
+      "x": 0.74,
+      "y": 0.3214,
+      "mute": false
+    },
+    {
+      "x": 0.83,
+      "y": 0.6071,
+      "mute": false
+    },
+    {
+      "x": 0.78,
+      "y": 0.9286,
+      "mute": false
+    },
+    {
+      "x": 0.92,
+      "y": 0.5,
+      "mute": false
+    }
+  ],
+  "selected": [],
+  "order": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "mic": {
+    "x": 0.33,
+    "y": 0.5,
+    "autoMove": true
+  }
+}

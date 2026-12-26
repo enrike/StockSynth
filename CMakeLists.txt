@@ -68,7 +68,8 @@ set(STOCKSYNTH_SOURCES
 target_sources(StockSynth PRIVATE ${STOCKSYNTH_SOURCES} plugin/Source/StandaloneApp.cpp)
 target_include_directories(StockSynth PRIVATE plugin/Source)
 
-juce_add_binary_data(StockSynthAssets SOURCES plugin/Resources/ixi_logo.png)
+juce_add_binary_data(StockSynthAssets SOURCES plugin/Resources/ixi_logo.png
+    "presets/1 Calm.json" "presets/2 Rhythm.json" "presets/3 Melody.json" "presets/4 Extreme.json")
 
 set(STOCKSYNTH_DEFINITIONS
     JUCE_WEB_BROWSER=0

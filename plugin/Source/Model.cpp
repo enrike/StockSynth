@@ -1,5 +1,6 @@
 // StockSynth — model. SPDX-License-Identifier: GPL-3.0-or-later
 #include "Model.h"
+#include "BinaryData.h"
 
 #include <cmath>
 
@@ -122,6 +123,11 @@ Model::Model (StockEngine& e, AudioProcessorValueTreeState& a) : engine (e), apv
     store.snapshot = [this] { return toSessionJson(); };
     store.apply = [this] (const var& data, const File& f) { return applySessionJson (data, f); };
     store.looksValid = [] (const var& v) { return v["boxes"].isArray(); };
+    // the presets (guide §5): their file names are the ids in saved states, never rename them
+    store.addPreset ("1 Calm.json",    BinaryData::_1_Calm_json,    BinaryData::_1_Calm_jsonSize);
+    store.addPreset ("2 Rhythm.json",  BinaryData::_2_Rhythm_json,  BinaryData::_2_Rhythm_jsonSize);
+    store.addPreset ("3 Melody.json",  BinaryData::_3_Melody_json,  BinaryData::_3_Melody_jsonSize);
+    store.addPreset ("4 Extreme.json", BinaryData::_4_Extreme_json, BinaryData::_4_Extreme_jsonSize);
     startTimerHz (15);
 }
 
@@ -535,6 +541,7 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
             for (auto& s : library) if (s->path == activePath) currentSampleId = s->id;
             if (getSample (currentSampleId) == nullptr && ! library.empty()) currentSampleId = library.front()->id;
         }
+        soundForSilentBoxes();
         pushAll();
         listeners.call ([] (Listener& l) { l.libraryChanged(); });
         notifyBoxes();
@@ -556,6 +563,7 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
             b.pending.reset();
             ++given;
         }
+    given += soundForSilentBoxes();
     pushAll();
     listeners.call ([] (Listener& l) { l.libraryChanged(); });
     notifyBoxes();
@@ -566,7 +574,7 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
                                                       : "Loaded " + String (n) + " samples";
     const String dot = String::fromUTF8 (" \xc2\xb7 ");
     if (given > 0)
-        msg << dot << (toSelected ? (given == 1 ? String ("on the selected box") : "on " + String (given) + " selected boxes")
+        msg << dot << (toSelected && given < NUM_BOXES ? (given == 1 ? String ("on the selected box") : "on " + String (given) + " selected boxes")
                                   : String ("on every box"));
     else msg << dot << "pick it for the selected boxes in the Sample menu";
     if (relinked > 0) msg << dot << relinked << " box" << (relinked == 1 ? "" : "es") << " linked";
@@ -582,6 +590,16 @@ SampleItem* Model::findSample (const SampleRef& ref)
         if (fileName.isNotEmpty() && (File (s->path).getFileName().equalsIgnoreCase (fileName) || s->name.equalsIgnoreCase (fileName)))
             return s.get();
     return nullptr;
+}
+
+int Model::soundForSilentBoxes()
+{
+    if (! lastSessionSilent || getSample (currentSampleId) == nullptr) return 0;
+    lastSessionSilent = false;   // only the first one: the toast has just promised it
+    int count = 0;
+    for (auto& b : boxes)
+        if (b.sampleId == 0 && ! b.pending) { b.sampleId = currentSampleId; ++count; }
+    return count;
 }
 
 int Model::relinkPending()
@@ -786,12 +804,13 @@ var Model::toSessionJson() const
     return var (root.release());
 }
 
-void Model::applyLook (const var& g)
+void Model::applyLook (const var& g, bool withImage)
 {
     background = hexToColour (g["background"].toString(), DEFAULT_BACKGROUND);
     guidesVisible = (bool) g["guides"];
     tooltipOn = g["tooltip"].isVoid() || (bool) g["tooltip"];
-    applyImage (g["image"], lookSessionFile);
+    missingImage = {};
+    if (withImage) applyImage (g["image"], lookSessionFile);
 }
 
 // ---------------------------------------------------------------- background image (ixi guide §3)
@@ -899,7 +918,7 @@ void Model::setImageCrop (bool c)
     notifySettings();
 }
 
-void Model::applySettingsJson (const var& g)
+void Model::applySettingsJson (const var& g, bool withImage)
 {
     setParam ("masterVolume", (float) num (g["masterVolumeDb"], MIN_DB, MAX_DB, 0));
     setParam ("range", (float) num (g["range"], MIN_RANGE, MAX_RANGE, DEFAULT_RANGE));
@@ -919,7 +938,7 @@ void Model::applySettingsJson (const var& g)
     setParam ("pitchOn", g["pitchOn"].isVoid() || (bool) g["pitchOn"] ? 1.0f : 0.0f);
     setParam ("panOn", g["panOn"].isVoid() || (bool) g["panOn"] ? 1.0f : 0.0f);
     setParam ("limiter", g["limiter"].isVoid() || (bool) g["limiter"] ? 1.0f : 0.0f);   // older sessions: on
-    applyLook (g);
+    applyLook (g, withImage);
 }
 
 bool Model::applySessionJson (const var& data, const File& sessionFile)
@@ -928,8 +947,13 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     if (data["app"].isString() && ! data["app"].toString().equalsIgnoreCase (SESSION_APP_ID)) return false;
     if (! data["boxes"].isArray()) return false;
     lookSessionFile = sessionFile;   // the background image is found like the samples
-    if (restoringState) applyLook (data["settings"]);   // the parameters come from the APVTS part of the plugin state
-    else applySettingsJson (data["settings"]);
+    // without the `samples` key (a preset; saved sessions always write it) the user's sounds and background image stay
+    const bool keepSounds = ! data.hasProperty ("samples");
+    const bool withImage = ! keepSounds || data["settings"].hasProperty ("image");
+    if (restoringState) applyLook (data["settings"], withImage);   // the parameters come from the APVTS part of the plugin state
+    else applySettingsJson (data["settings"], withImage);
+    if (keepSounds && getSample (currentSampleId) == nullptr && ! library.empty()) currentSampleId = library.front()->id;
+    lastSessionSilent = keepSounds && library.empty();
 
     // sample index -> a library item, or a file to load, or missing
     Array<File> toLoad;
@@ -965,6 +989,13 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         b.x = (float) num (v["x"], 0, 1, g.x);
         b.y = (float) num (v["y"], 0, 1, g.y);
         b.mute = (bool) v["mute"];
+        if (keepSounds)
+        {
+            // each box keeps its sound (also one still missing); one without any takes the current sound
+            if (getSample (b.sampleId) == nullptr && ! b.pending) b.sampleId = getSample (currentSampleId) != nullptr ? currentSampleId : 0;
+            boxChanged (b);
+            continue;
+        }
         b.sampleId = 0;
         b.pending.reset();
         const int idx = (int) num (v["sample"], -1, 1e6, -1);
@@ -1037,9 +1068,16 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
 String Model::selectSession (int index)
 {
     lastSessionNote = {};
-    lastSessionMisses = false;
+    lastSessionMisses = lastSessionSilent = false;
+    bool preset = false;
+    {
+        const ScopedLock sl (store.lock);
+        if (index >= 0 && index < (int) store.sessions.size()) preset = std::next (store.sessions.begin(), index)->second.preset;
+    }
     String msg = store.select (index);
     if (lastSessionMisses) store.messageIsError = true;   // told by the note below
+    if (preset && msg.startsWith ("Session ")) msg = "Preset " + msg.fromFirstOccurrenceOf (" ", false, false);
+    if (lastSessionSilent) msg << (loadingJobs > 0 ? "" : " Load a sample to hear it.");
     if (lastSessionNote.isNotEmpty()) msg = msg.upToLastOccurrenceOf (".", false, false) + String::fromUTF8 (" \xc2\xb7 ") + lastSessionNote + ".";
     notifySessions();
     return msg;
