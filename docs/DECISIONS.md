@@ -155,6 +155,14 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
   host's `mode` parameter: taking it out of the list would move Loop in the automation of existing projects. A session with it sounds
   the same and is saved the same; the panel then lights neither mode.
 
+## Sampling the output again and again (2026-12-26): stays as it is
+
+- Difference from the guide (§6, SAMPLING, Gain: four times in a row within 1 dB), the owner's choice. The recording goes to a box that plays it at the
+  gain of its distance to the microphone, so it comes back lower. Measured with one box: 0 dB each time at the microphone, ~5 in its first place with Range 180,
+  ~8 with Range 128. The limiter takes nothing off there. With every box at once it goes up until the limiter holds it.
+- A fixed default Gain only fits one distance. Raising the recording by what its boxes lose at that moment kept it within ~1 dB (measured, not built);
+  offered to the owner, who left it as it is. The Gain slider is there to do it by hand.
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

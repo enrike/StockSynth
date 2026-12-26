@@ -1,6 +1,6 @@
 # Status (handoff between Claude sessions)
 
-Guide: ecd9ad7 (ixi-juce-guide `main`; missing: SYNC.md row 26 a sound inside; README §6, sampling the output again and again keeps its level: see below).
+Guide: ecd9ad7 (ixi-juce-guide `main`; missing: SYNC.md row 26 a sound inside).
 
 Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md and docs/ORIGINAL.md.
 
@@ -97,11 +97,7 @@ the user had chosen it. Whether to propose changing that for the guide is for th
 - All right: presets, box menu, double-click, Esc, R, scales, icons. The limiter pumped a little: `Limiter.h` of guide ecd9ad7 (two speeds of recovery) is on
   `box-lock-playhead`, for the owner to listen to; if it still pumps, tell the guide session with which sounds and Vol.
 - The wheel over a slider was not tried: `plugin_tests` now turns it over the sliders of the panel, and it works with a real mouse.
-- **To agree with the owner: sampling the output again and again comes back lower.** The recording goes to a box that plays it at the gain of its distance. Measured
-  (music_box, 4 times): in its first place and Range 128, ~8 dB less each time; Range 180, ~5; at the microphone, 0. The limiter takes nothing off there.
-  Every box at once: it goes up, not down, until the limiter holds it. A fixed default Gain (what the guide asks for) only fits one distance: +8.1 keeps the first case
-  within 1.5 dB but adds up to 7 at the microphone. Proposal: raise the recording by what the boxes that receive it lose now (1 / the sum of their gains, never
-  lower it), for the two sources with StockSynth's output: ~1 dB in 4 times in every case with one box.
+- Sampling the output again and again comes back lower: the owner leaves it as it is (DECISIONS.md).
 
 ## How to build and test here
 
