@@ -215,9 +215,9 @@ bool StockSynthEditor::keyPressed (const KeyPress& k)
             vDown = true;
             setFullScreenMode (! fullScreen);
             return true;
-        case '1': case '2': case '3':
+        case '1': case '2':
         {
-            const int m = (int) (ch - '1');
+            const int m = (int) stocksynth::kOfferedModes[ch - '1'];
             model.setParam ("mode", (float) m);
             model.notifyToast (String ("Mode: ") + stocksynth::kModeNames[m] + ".");
             inspector.content.syncParams();

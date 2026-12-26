@@ -69,6 +69,8 @@ struct Box
     int sampleId = 0;                   // 0 = none
     std::optional<SampleRef> pending;   // sample of a session not loaded yet
     bool mute = false;
+    bool lockPan = false, lockPitch = false;   // it does not move sideways / up and down
+    bool locked() const { return lockPan && lockPitch; }
 };
 
 struct SampleItem
@@ -160,8 +162,10 @@ public:
     void selectAll();
     void clearSelection();
     void bringToFront (int index);
-    void moveBoxes (const std::vector<std::pair<int, juce::Point<float>>>& positions);   // index -> new x, y
+    void moveBoxes (const std::vector<std::pair<int, juce::Point<float>>>& positions);   // index -> new x, y (not on a locked axis)
     void nudgeSelected (float dx, float dy);       // normalised
+    /** Lock the pan (or the pitch) of the target boxes: neither dragging nor the arrows move them that way. */
+    void setLockSelected (bool pan, bool on);
     /** What the BOXES card acts on (ixi guide §3): the selected boxes, or every box when none is selected. */
     std::vector<int> targetBoxes() const;
     bool actsOnAll() const { return selected.empty() || (int) selected.size() == NUM_BOXES; }
@@ -186,6 +190,7 @@ public:
     void togglePlay() { setPlaying (! isPlaying()); }
 
     // ---- engine read-back (UI) ----
+    float phaseOf (int index) const { return engine.status.phase[(size_t) index].load (std::memory_order_relaxed); }   // -1 = nowhere
     float levelOf (int index) const { return engine.status.level[(size_t) index].load (std::memory_order_relaxed); }
     int sounding() const { return engine.status.sounding.load (std::memory_order_relaxed); }
     void takePeaks (float& l, float& r);

@@ -61,4 +61,4 @@
 - Play / Stop button in the top bar and Space as in Slicer (StockSynth starts stopped).
 - `new session` keeps the sample library (as SpinDrum and Lauki): the boxes go back to the grid with no sample.
 - Esc (guide §3) also puts a carried microphone down, as its first step.
-- Keys 1 / 2 / 3 choose the Mode (Stutter / Gap loop / Loop) for every box; A = Auto move (decision 12).
+- Keys 1 / 2 choose the Mode (Stutter / Loop) for every box; A = Auto move (decision 12).

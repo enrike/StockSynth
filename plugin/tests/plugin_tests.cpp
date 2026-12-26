@@ -175,6 +175,9 @@ struct Runner : private Timer
                 const float rms = render (40, *proc);
                 check (rms > 0.005f, "Play: the boxes near the microphone sound (rms " + String (rms, 3) + ")");
                 const int n = m.sounding();
+                int heads = 0;
+                for (int i = 0; i < NUM_BOXES; ++i) heads += m.phaseOf (i) >= 0;
+                check (heads == n, "a playhead in each box that sounds (" + String (heads) + ")");
                 check (n >= 1 && n < NUM_BOXES, "some boxes sound, not all (" + String (n) + ")");
                 // the same count as the boxes inside the circle
                 int inside = 0;
@@ -232,6 +235,14 @@ struct Runner : private Timer
                 field.repaint();
                 snapshot ("editor.png");
                 snapshot ("editor@2x.png", 2.0f);
+                {
+                    const auto was = m.selected;   // playheads and locks together
+                    m.boxes[5].lockPan = m.boxes[10].lockPitch = m.boxes[9].lockPan = m.boxes[9].lockPitch = true;
+                    m.setSelection ({ 5, 9 });
+                    snapshot ("playheads_locks@2x.png", 2.0f);
+                    m.boxes[5].lockPan = m.boxes[10].lockPitch = m.boxes[9].lockPan = m.boxes[9].lockPitch = false;
+                    m.setSelection (was);
+                }
                 check (m.boxes[6].mute && m.levelOf (6) < 1.0e-6f, "a muted box is silent");
                 step = 2; return;
             }
@@ -247,9 +258,27 @@ struct Runner : private Timer
                 editor->keyPressed (KeyPress ('1', {}, '1'));
                 check ((int) m.param ("mode") == 0, "1: Stutter");
                 editor->keyPressed (KeyPress ('2', {}, '2'));
-                check ((int) m.param ("mode") == 1, "2: Gap loop");
+                check ((int) m.param ("mode") == (int) Mode::Loop, "2: Loop");
                 editor->keyPressed (KeyPress ('3', {}, '3'));
-                check ((int) m.param ("mode") == 2, "3: Loop");
+                check ((int) m.param ("mode") == (int) Mode::Loop, "3: nothing");
+                {
+                    // ---- Gap loop is not offered any more, but what was made with it stays as it was
+                    auto& c = editor->getInspector().content;
+                    auto old = JSON::parse (JSON::toString (m.toSessionJson()));
+                    old["settings"].getDynamicObject()->setProperty ("mode", "gap");
+                    check (m.applySessionJson (old, {}) && m.engineParams().mode == Mode::GapLoop, "an older session with Gap loop keeps it");
+                    c.syncParams();
+                    check (c.modeSeg.getSelected() < 0 && c.modeSeg.getTooltip().contains ("Gap loop"), "Gap loop: neither mode is lit, the tooltip says it");
+                    c.repaint();
+                    snapshot ("mode_gap.png");
+                    check (m.toSessionJson()["settings"]["mode"].toString() == "gap", "and it is saved again as it was");
+                    c.modeSeg.mouseDown (mouseAt (c.modeSeg, c.modeSeg.segment (1).getCentre().toFloat()));
+                    check (m.engineParams().mode == Mode::Loop && c.modeSeg.getSelected() == 1, "Mode: the second one is Loop");
+                    c.modeSeg.mouseDown (mouseAt (c.modeSeg, c.modeSeg.segment (0).getCentre().toFloat()));
+                    check (m.engineParams().mode == Mode::Stutter, "Mode: the first one is Stutter");
+                    m.setParam ("mode", (float) kDefaultMode);
+                    m.setPlaying (true);
+                }
                 m.selectOnly (0);
                 const float x0 = m.boxes[0].x, y0 = m.boxes[0].y;
                 editor->keyPressed (KeyPress (KeyPress::rightKey));
@@ -610,7 +639,7 @@ struct Runner : private Timer
                     StringArray texts;
                     const auto menu = field.boxMenu (2);
                     for (PopupMenu::MenuItemIterator it (menu); it.next();) if (! it.getItem().isSeparator) texts.add (it.getItem().text);
-                    check (texts.joinIntoString ("|") == String (CharPointer_UTF8 ("Box 3|mute|import sound\xe2\x80\xa6|sound|stop")), "its items: " + texts.joinIntoString ("|"));
+                    check (texts.joinIntoString ("|") == String (CharPointer_UTF8 ("Box 3|mute|import sound\xe2\x80\xa6|sound|lock pan|lock pitch|stop")), "its items: " + texts.joinIntoString ("|"));
                     m.setSelection ({ 2, 3 });
                     using F = FieldComponent;
                     field.boxMenuChosen (2, F::itemMute, true);
@@ -625,6 +654,72 @@ struct Runner : private Timer
                     check (m.isPlaying(), "menu: stop / play only if the state is the one it showed");
                     field.boxMenuChosen (2, F::itemPlay, true);
                     check (! m.isPlaying(), "menu: stop");
+                    m.setPlaying (true);
+                }
+                {
+                    // ---- lock pan / pitch, as Lauki
+                    using F = FieldComponent;
+                    using MT = MultiToggle;
+                    auto& lock = editor->getInspector().content.lockToggle;
+                    auto press = [&] (int i) { lock.mouseDown (mouseAt (lock, lock.part (i).getCentre())); };
+                    auto ticks = [&]
+                    {
+                        String t;
+                        const auto menu = field.boxMenu (2);
+                        for (PopupMenu::MenuItemIterator it (menu); it.next();)
+                            if (it.getItem().text.startsWith ("lock")) t << (it.getItem().isTicked ? "1" : "0");
+                        return t;
+                    };
+                    const auto was2 = m.boxes[2], was3 = m.boxes[3];
+                    auto same = [] (float a, float b) { return std::abs (a - b) < 1.0e-6f; };
+                    m.setSelection ({ 2, 3 });
+                    check (lock.get (0) == MT::Off && lock.get (1) == MT::Off && ticks() == "00", "lock: off at first");
+                    m.boxes[2].lockPan = true;
+                    m.notifySelection();
+                    check (lock.get (0) == MT::Mixed && lock.get (1) == MT::Off && ticks() == "00", "lock: on in some of the boxes");
+                    field.boxMenuChosen (2, F::itemLockPan, true);
+                    check (m.boxes[2].lockPan && m.boxes[3].lockPan && ! m.boxes[1].lockPan && ! m.boxes[2].lockPitch && lock.get (0) == MT::On && ticks() == "10",
+                           "menu: lock pan, on the selected boxes");
+                    m.nudgeSelected (0.05f, 0.05f);
+                    check (same (m.boxes[2].x, was2.x) && same (m.boxes[3].x, was3.x) && m.boxes[2].y > was2.y && m.boxes[3].y > was3.y, "lock pan: the arrows only move them up and down");
+                    m.moveBoxes ({ { 2, { was2.x, was2.y } }, { 3, { was3.x, was3.y } } });
+                    press (0);
+                    check (! m.boxes[2].lockPan && ! m.boxes[3].lockPan, "panel: PAN off");
+                    press (1);
+                    check (m.boxes[2].lockPitch && m.boxes[3].lockPitch && ! m.boxes[2].lockPan, "panel: PITCH on");
+                    m.setParam ("pitchGrid", (float) PitchGrid::Scale);
+                    m.boxes[3].lockPitch = false;
+                    const auto from = field.toPx (was2.x, was2.y);
+                    field.mouseDown (mouseAt (field, from));
+                    const auto pos2 = field.draggedPositions ({ 30.0f, 5000.0f });   // far down: only box 4 gets there
+                    field.mouseUp (mouseAt (field, from));
+                    bool good = pos2.size() == 2;
+                    for (auto& [i, at] : pos2) good &= i == 2 ? same (at.y, was2.y) && at.x > was2.x : at.y < 0.001f && at.x > was3.x;
+                    check (good, "lock pitch: dragged only sideways (not to the grid either), and it does not stop the others");
+                    m.setParam ("pitchGrid", 0.0f);
+                    m.setSelection ({ 2, 3 });
+                    m.setLockSelected (true, true);
+                    m.setLockSelected (false, true);
+                    m.nudgeSelected (0.05f, 0.05f);
+                    check (same (m.boxes[2].x, was2.x) && same (m.boxes[2].y, was2.y), "both locked: it does not move");
+                    m.boxes[3].lockPan = false;
+                    m.boxes[1].lockPan = true;
+                    m.notifyBoxes(); m.notifySelection();
+                    const auto saved = m.toSessionJson();
+                    field.repaint();
+                    snapshot ("lock.png");
+                    snapshot ("lock@2x.png", 2.0f);
+                    m.clearSelection();
+                    m.setLockSelected (true, false);
+                    m.setLockSelected (false, false);
+                    bool none = true;
+                    for (auto& b : m.boxes) none &= ! b.lockPan && ! b.lockPitch;
+                    check (none, "Lock with none selected: every box");
+                    check (m.applySessionJson (saved, {}) && m.boxes[2].locked() && ! m.boxes[3].lockPan && m.boxes[3].lockPitch
+                           && m.boxes[1].lockPan && ! m.boxes[1].lockPitch && ! m.boxes[4].lockPan, "the session keeps the locks");
+                    m.clearSelection();
+                    m.setLockSelected (true, false);
+                    m.setLockSelected (false, false);
                     m.setPlaying (true);
                 }
                 field.mouseMove (mouseAt (field, b2));

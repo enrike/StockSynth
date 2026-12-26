@@ -17,14 +17,15 @@ app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
 
 - **Boxes.** 16 boxes, each with a sample. Left / right is the stereo pan, bottom / top the pitch (within the
   Pitch Range, −12…+12 semitones by default); the pitch follows a box while you drag it. Click selects, drag moves
-  (the selected boxes move together), double-click mutes, right-click opens its menu.
+  (the selected boxes move together), double-click mutes, right-click opens its menu. **Lock** keeps a box in its pan, in
+  its pitch or in both. A red line shows where each box is in its sample.
 - **Microphone.** The cross with its circle. Click it to pick it up: it follows the mouse and the boxes listen
   there; click on empty space to put it down. The boxes inside the circle sound, at full volume in the centre and
   fading to nothing at the edge; a box that enters the circle starts its sample from the beginning. **Range** sets
   the radius; **Auto move** (A) lets the microphone wander by itself along random curves, so the field plays alone.
 - **Play / Stop** (Space) in the top bar: StockSynth starts stopped.
-- **Mode**, for every box: **Stutter** restarts the sample 15 times a second, **Gap loop** plays the whole sample,
-  a short gap and again, **Loop** loops it seamlessly (keys 1, 2, 3).
+- **Mode**, for every box: **Stutter** restarts the sample 15 times a second, **Loop** loops it seamlessly
+  (keys 1, 2).
 - **Pitch Grid.** Off, Cents, Scale or Harmonic, as in Slicer, Lauki and SpinDrum: a dragged box sticks to the
   grid, and with Scale or Harmonic every box plays on it wherever it is.
 - **Background image** (SETTINGS, or drop a PNG / JPG on the window): a score, a graphic score, a map or a photo
@@ -152,7 +153,7 @@ the first time (see Install).
 * A **limiter** at the output (SETTINGS, on by default): many boxes at once do not distort over 0 dBFS; 3 ms of delay.
 * **Pitch** in semitones with an adjustable range and the common pitch Grid; it follows a box while it moves
   (the original changed it only when the box was dropped). Pitch off now plays the sample as it is.
-* **Keys**: Space plays / stops (as Slicer), 1 / 2 / 3 choose the mode, A Auto move, R = Sampling (as the other
+* **Keys**: Space plays / stops (as Slicer), 1 / 2 choose the mode, A Auto move, R = Sampling (as the other
   ixi apps), V / F11 full screen (only the field); M (microtones) and D (delete, which did nothing) are gone.
   Esc goes one step back (a drag, the microphone, the help, full screen, the selection) and never stops the sound.
   The right button opens the box's menu; the original muted with it, now a double-click does.

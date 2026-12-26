@@ -51,8 +51,9 @@ Everything that sounds runs on the audio thread (guide §6), so it works with th
 - **Modes** (global, decision 5), `mode` parameter:
   - **Stutter** (key 1, the original's mode 0): the sample restarts every 1/15 s (the original frame rate), with
     a 3 ms crossfade between grains.
-  - **Gap loop** (key 2, mode 1): plays the whole sample, waits 33 ms (the original's average gap), again.
-  - **Loop** (key 3, mode 2, default): seamless loop of the whole sample (5 ms crossfade at the loop point).
+  - **Gap loop** (mode 1): plays the whole sample, waits 33 ms (the original's average gap), again. Not offered since Dec 2026
+    (DECISIONS.md): only for what was made with it.
+  - **Loop** (key 2, mode 2, default): seamless loop of the whole sample (5 ms crossfade at the loop point).
 - **Pitch** follows the box while it moves, in every mode (decision 6): resampling at
   `2^(semitones/12) · fileRate / outputRate` with cubic Hermite (as Lauki / SpinDrum), the rate smoothed to avoid
   zipper noise. Pitch off → 0 semitones (fixes §6.2). Pan off → centre. Equal-power pan as Lauki.
@@ -86,23 +87,24 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
   16-unit squares, `#666666` border, filled with the colour of their height (the original's pastel hue ramp,
   stretched over the whole height, §6.3) while they sound, white and faint (17 %) when silent or muted, and
   when selected framed apart (blue `#2563eb` 1 px, 3 px outside, white 1 px line inside; ixi guide §3), drawn
-  on top; the microphone as a 15-unit cross with its circle (30 % line), black or light grey depending on
+  on top; a red playhead in each sounding box; the lock mark at its top right (a double arrow along the free axis, or a padlock);
+  the microphone as a 15-unit cross with its circle (30 % line), black or light grey depending on
   the background; hover tooltip (sound, pitch, volume in dB, pan; F switches it off). While carried, the
   microphone follows the mouse and the pointer is a cross. Redraw 15 fps, 60 while dragging or carrying.
 - **Right panel cards**:
   - **BOXES**: what it acts on (`BOX 3`, `3 BOXES`, or `ALL BOXES`, solid amber, when none or all are selected);
-    Sample menu + `Load Sample(s) | delete | delete all`; Mute (mixed: neither side lit).
+    Sample menu + `Load Sample(s) | delete | delete all`; Mute (mixed: neither side lit) and Lock (PAN | PITCH) in one line.
   - **MICROPHONE**: Range (radius); Auto move on / off; "Centre" (put it back in the middle).
-  - **SOUND**: Mode (three-segment toggle Stutter / Gap loop / Loop); Pitch on / off; Pan on / off.
+  - **SOUND**: Mode (Stutter | Loop); Pitch on / off; Pan on / off.
   - **SAMPLING** (guide, R), **SESSIONS** (the Session rows), **SETTINGS** (guide order: Pitch Range (min / max,
     default -12 to +12 st) + Grid + Scale; Background (colour swatch, hex in its tooltip) | Hide Guides;
     Limiter on / off; Info tooltip on / off; Image + Amount + Fit (background image, guide §3); reset to default). These three fold (guide §3): a click on the title line; closed, SAMPLING
     keeps its meter and state, SESSIONS the session's name, SETTINGS the grid or scale. First time SAMPLING and
     SESSIONS closed; then as left (`foldedCards` in the plugin state, not in the session files).
 - **Mouse** (original): click a box = select (Shift adds), drag = move (the group if several are selected); drag on
-  empty space = box selection; double-click a box = mute; right click = its menu (mute, import sound…, sound ▸, stop / play); click the microphone = pick it up, next click on empty
+  empty space = box selection; double-click a box = mute; right click = its menu (mute, import sound…, sound ▸, lock pan, lock pitch, stop / play); click the microphone = pick it up, next click on empty
   space = put it down there.
-- **Keys** (decision 12): Space play / stop · 1 / 2 / 3 modes · arrows move the selection (Shift × 5) ·
+- **Keys** (decision 12): Space play / stop · 1 / 2 modes · arrows move the selection (Shift × 5) ·
   Ctrl/Cmd+A select all · A auto move · P pan · X pitch · F tooltip · G guides · R sampling · H / ? help ·
   Esc one step back, never stops the sound (ixi guide §3).
 
@@ -110,7 +112,7 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
 
 - Presets: `presets/*.json`, inside the binary (`SessionStore::addPreset`); sessions without the `samples` key (DECISIONS.md "Presets").
 Guide §5: JSON with `"app": "StockSynth"`, schema version, settings, samples (path + name), the 16 boxes (position,
-sample, mute) and the microphone (position, auto move). Name `stocksynth-<sample>-<date>.json`. Switching never
+sample, mute, `lockPan` / `lockPitch` when on) and the microphone (position, auto move). Name `stocksynth-<sample>-<date>.json`. Switching never
 starts or stops play; the boxes are moved and their sounds follow (a box whose sample changes restarts).
 `new session` puts the boxes back in the 4 × 4 grid with no sample and the microphone in the centre (keeps the
 library); `reset to default` resets the settings only.

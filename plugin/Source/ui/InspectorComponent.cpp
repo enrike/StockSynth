@@ -63,12 +63,52 @@ void RecMeter::paint (Graphics& g)
     }
 }
 
-// ---------------------------------------------------------------- InspectorContent
-static const char* const kModeHelp[kNumModes] = {
-    "Each box restarts its sample 15 times a second.",
-    "Each box plays its whole sample, a short gap, again.",
-    "Each box loops its whole sample." };
+// ---------------------------------------------------------------- MultiToggle
+Rectangle<float> MultiToggle::part (int index) const
+{
+    // each part as wide as its text asks for
+    std::vector<float> w;
+    float sum = 0;
+    for (auto& it : items) { w.push_back (textWidth (mono (10.0f), it.text) + 8.0f); sum += w.back(); }
+    auto r = getLocalBounds().toFloat().reduced (2.5f);
+    const float extra = (r.getWidth() - sum) / (float) items.size();
+    for (int i = 0; i < index; ++i) r.removeFromLeft (w[(size_t) i] + extra);
+    return r.removeFromLeft (w[(size_t) index] + extra);
+}
 
+int MultiToggle::partAt (Point<float> p) const
+{
+    for (int i = 0; i < (int) items.size(); ++i) if (p.x < part (i).getRight()) return i;
+    return (int) items.size() - 1;
+}
+
+void MultiToggle::paint (Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat().reduced (0.5f);
+    g.setColour (slate100); g.fillRoundedRectangle (r, 3.0f);
+    g.setColour (slate200); g.drawRoundedRectangle (r, 3.0f, 1.0f);
+    g.setFont (mono (10.0f));
+    for (int i = 0; i < (int) items.size(); ++i)
+    {
+        const auto c = part (i);
+        const auto s = st[(size_t) i];
+        const auto& it = items[(size_t) i];
+        if (s == On) { g.setColour (it.colour); g.fillRoundedRectangle (c.reduced (0.5f, 0), 2.0f); }
+        else if (i > 0 && st[(size_t) i - 1] != On) { g.setColour (slate200); g.fillRect (c.getX() - 0.5f, c.getY() + 3.0f, 1.0f, c.getHeight() - 6.0f); }
+        g.setColour (s == On ? Colours::white : muted);
+        g.drawText (it.text, c, Justification::centred, false);
+        if (s == Mixed) { g.setColour (it.colour); g.fillRect (c.withSizeKeepingCentre (14.0f, 1.0f).withY (c.getBottom() - 2.0f)); }
+    }
+}
+
+void MultiToggle::mouseDown (const MouseEvent& e)
+{
+    if (e.mods.isPopupMenu()) return;
+    const int i = partAt (e.position);
+    if (onChange) onChange (i, st[(size_t) i] != On);
+}
+
+// ---------------------------------------------------------------- InspectorContent
 InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) : model (m), apvts (a)
 {
     auto add = [this] (std::initializer_list<Component*> cs) { for (auto* c : cs) addAndMakeVisible (c); };
@@ -80,11 +120,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     };
 
     // ---------------- BOXES
-    add ({ &boxesHead, &boxesBadge, &selectAllBtn, &selectNoneBtn });
-    selectAllBtn.setTooltip ("Select every box (Ctrl/Cmd+A)");
-    selectAllBtn.onClick = [this] { model.selectAll(); };
-    selectNoneBtn.setTooltip ("Select no box (click on empty space)");
-    selectNoneBtn.onClick = [this] { model.clearSelection(); };
+    add ({ &boxesHead, &boxesBadge });
 
     sampleLbl.setText ("Sample");
     sampleBox.setTextWhenNoChoicesAvailable (u8 ("\xe2\x80\x94 Choose or import audio \xe2\x80\x94"));
@@ -111,6 +147,10 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     add ({ &sampleLbl, &sampleBox, &loadBtn, &deleteSampleBtn, &deleteAllBtn });
     initRow (muteRow, "Mute", "Muted boxes stay silent inside the circle. Double-click a box: mute / unmute it");
     muteRow.seg.onChange = [this] (bool on) { if (! updating) model.setMuteSelected (on); };
+    lockLbl.setText ("Lock");
+    lockLbl.setTooltip ("Lock boxes so that they do not move sideways (PAN) or up and down (PITCH)");
+    lockToggle.onChange = [this] (int which, bool on) { model.setLockSelected (which == 0, on); };
+    add ({ &lockLbl, &lockToggle });
 
     // ---------------- MICROPHONE
     add ({ &micHead, &micBadge });
@@ -141,10 +181,9 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     // ---------------- SOUND
     add ({ &soundHead });
     modeLbl.setText ("Mode");
-    modeLbl.setTooltip ("How every box plays its sample (keys 1, 2, 3)");
-    modeSeg.setTooltip ("Stutter (1): restart 15 times a second. Gap loop (2): the whole sample, a short gap, again. Loop (3): seamless loop");
-    modeSeg.onChange = [this] (int i) { if (! updating) setParam ("mode", (float) i); syncParams(); };
-    add ({ &modeLbl, &modeSeg, &modeHelp });
+    modeLbl.setTooltip ("How every box plays its sample (keys 1, 2)");
+    modeSeg.onChange = [this] (int i) { if (! updating) setParam ("mode", (float) kOfferedModes[i]); syncParams(); };
+    add ({ &modeLbl, &modeSeg });
 
     pitchLbl.setText ("Pitch Range");
     pitchLbl.setTooltip ("Pitch at the bottom and top of the field, in semitones (0 = the sample as it is)");
@@ -360,16 +399,23 @@ void InspectorContent::syncFromModel()
     const auto targets = model.targetBoxes();
     boxesBadge.set (all ? String ("ALL BOXES") : nsel == 1 ? "BOX " + String (*model.selected.begin() + 1) : String (nsel) + " BOXES", all ? Badge::Tone::all : Badge::Tone::info);
     boxesAll = all;
-    boxesBadge.setTooltip (all ? "Sample and Mute act on every box. Click a box, Shift+click more or drag a frame to act on some only"
-                               : "Sample and Mute act on the selected boxes. Click on empty space to act on every box");
+    boxesBadge.setTooltip (all ? "Sample, Mute and Lock act on every box. Click a box, Shift+click more or drag a frame to act on some only"
+                               : "Sample, Mute and Lock act on the selected boxes. Click on empty space to act on every box");
     {
         const int bw = boxesBadge.getIdealWidth();
         if (boxesBadge.getWidth() != bw && boxesBadge.getRight() > 0)
             boxesBadge.setBounds (boxesBadge.getRight() - bw, boxesBadge.getY(), bw, boxesBadge.getHeight());
     }
-    selectNoneBtn.setEnabled (nsel > 0);
-    int muted = 0;
-    for (int i : targets) muted += model.boxes[(size_t) i].mute ? 1 : 0;
+    int muted = 0, pan = 0, pitch = 0;
+    for (int i : targets)
+    {
+        const auto& b = model.boxes[(size_t) i];
+        muted += b.mute ? 1 : 0;
+        pan += b.lockPan ? 1 : 0;
+        pitch += b.lockPitch ? 1 : 0;
+    }
+    auto state = [&] (int n) { return n == 0 ? MultiToggle::Off : n == (int) targets.size() ? MultiToggle::On : MultiToggle::Mixed; };
+    lockToggle.set ({ state (pan), state (pitch) });
     if (muted > 0 && muted < (int) targets.size()) muteRow.seg.setMixed();
     else muteRow.seg.setState (muted > 0);
 
@@ -431,8 +477,11 @@ void InspectorContent::syncParams()
     rangeVal.setText (String (roundToInt (model.param ("range"))));
     autoRow.seg.setState (model.flag ("autoMove"));
     const int mode = jlimit (0, kNumModes - 1, (int) std::lround (model.param ("mode")));
-    modeSeg.setSelected (mode);
-    modeHelp.setText (kModeHelp[mode]);
+    int offered = -1;   // none lit: Gap loop, from an older session or the host
+    for (int i = 0; i < (int) std::size (kOfferedModes); ++i) if ((int) kOfferedModes[i] == mode) offered = i;
+    modeSeg.setSelected (offered);
+    modeSeg.setTooltip (String (offered < 0 ? "Now: Gap loop, from an older version (the whole sample, a short gap, and again). " : "")
+                        + "Stutter (1): restarts the sample 15 times a second. Loop (2): loops the whole sample without a gap");
 
     const int lo = (int) std::lround (model.param ("pitchMin")), hi = (int) std::lround (model.param ("pitchMax"));
     pitchRange.setMinAndMaxValues (lo, std::max (hi, lo + 1), dontSendNotification);
@@ -587,9 +636,6 @@ void InspectorContent::resized()
         boxesBadge.setBounds (ix + iw - bw, y - 1, bw, 16);
     }
     head (boxesHead, nullptr);
-    two (selectAllBtn, selectNoneBtn);
-    y -= btnGap;
-    sep();
     labelled (sampleLbl, sampleBox, nullptr, 44, 0, 24);
     y += 5;
     {
@@ -604,7 +650,15 @@ void InspectorContent::resized()
     }
     sep();
     y -= 2;
-    row (muteRow);
+    {
+        // Mute | Lock share one line (ixi guide §3): two halves, 18 apart, the label on the left and the switch on the right
+        const int half = (iw - 18) / 2;
+        muteRow.name.setBounds (ix, y + 2, 40, 20);
+        muteRow.seg.setBounds (ix + half - 76, y + 2, 76, 20);
+        lockLbl.setBounds (ix + half + 18, y + 2, 34, 20);
+        lockToggle.setBounds (ix + iw - 84, y + 2, 84, 20);
+        y += rowH;
+    }
     y += cardPad - 4;
     cards.push_back ({ x0, top, cw, y - top });
     y += cardGap;
@@ -627,9 +681,6 @@ void InspectorContent::resized()
     y += cardPad;
     head (soundHead, nullptr);
     labelled (modeLbl, modeSeg, nullptr, 44, 0, 22);
-    y += 3;
-    modeHelp.setBounds (ix + 50, y, iw - 50, 14);
-    y += 14;
     sep();
     y -= 2;
     row (pitchRow);

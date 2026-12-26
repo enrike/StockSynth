@@ -91,6 +91,7 @@ StockEngine::StockEngine()
         boxes.sample[(size_t) b].store (-1, relaxed);
         boxes.mute[(size_t) b].store (0, relaxed);
         status.level[(size_t) b].store (0.0f, relaxed);
+        status.phase[(size_t) b].store (-1.0f, relaxed);
         status.starts[(size_t) b].store (0, relaxed);
     }
     for (auto& s : samples) s.store (nullptr, relaxed);
@@ -124,6 +125,7 @@ void StockEngine::reset() noexcept
 {
     for (auto& v : voice) v = Voice {};
     for (auto& l : status.level) l.store (0.0f, relaxed);
+    for (auto& f : status.phase) f.store (-1.0f, relaxed);
     status.sounding.store (0, relaxed);
     status.retiredRefs.store (0, relaxed);
 }
@@ -379,6 +381,7 @@ void StockEngine::process (float* outL, float* outR, int n, const Params& p) noe
         const auto& v = voice[(size_t) b];
         const float lv = v.on ? v.env * v.g : 0.0f;
         status.level[(size_t) b].store (lv, relaxed);
+        status.phase[(size_t) b].store (v.on && v.main.on ? std::min (1.0f, (float) (v.main.pos / (double) (v.data->len - 1))) : -1.0f, relaxed);
         if (lv > 0.001f) ++sounding;
         if (v.on && v.data != nullptr && v.data->retired.load (relaxed)) ++retired;
     }

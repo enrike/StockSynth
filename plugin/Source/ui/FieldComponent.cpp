@@ -10,6 +10,7 @@ using namespace ixi::ui;
 static constexpr float MIC_UNITS = 15.0f;       // the cross (original: 15 x 15 px)
 static constexpr float FAINT = 0.17f;           // silent / muted boxes (original: blend 17)
 static const Colour BORDER { 0xff666666 };      // box border (original)
+static const Colour PLAYHEAD { 0xffdc2626 };    // as Lauki
 static const Colour SELECTION { 0xff2563eb };   // selection mark (ixi guide §3), separate from the border
 
 FieldComponent::FieldComponent (Model& m) : model (m)
@@ -231,6 +232,29 @@ void FieldComponent::paintBox (Graphics& g, const Box& b)
         g.setColour (BORDER.withAlpha (0.6f));
         g.drawLine (r.getX() + 2, r.getBottom() - 2, r.getRight() - 2, r.getY() + 2, 1.0f);
     }
+    // the playhead: a line that crosses the box from left to right while it sounds, on a whole pixel
+    if (const float phase = model.phaseOf (b.index); sounding && phase >= 0)
+    {
+        g.setColour (PLAYHEAD.withAlpha (std::max (alpha, 0.5f)));
+        g.fillRect (r.getX() + 1 + std::floor (phase * std::max (0.0f, r.getWidth() - 3)), r.getY() + 1, 1.0f, r.getHeight() - 2);
+    }
+    // lock (as Lauki), at the top right: a padlock, or with one axis locked a double arrow along the one that still moves
+    if (b.locked())
+    {
+        const float lx = r.getRight() - 8, ly = r.getY() + 2;
+        g.setColour (rose);
+        g.fillRect (lx, ly + 3.5f, 6.0f, 4.5f);
+        Path shackle;
+        shackle.addCentredArc (lx + 3, ly + 3.5f, 2, 2.2f, 0, -MathConstants<float>::halfPi, MathConstants<float>::halfPi, true);
+        g.strokePath (shackle, PathStrokeType (1.1f));
+    }
+    else if (b.lockPan || b.lockPitch)
+    {
+        const Point<float> at (r.getRight() - 5.5f, r.getY() + 5.5f), d = b.lockPan ? Point<float> (0, 4) : Point<float> (4, 0);
+        g.setColour (rose);
+        g.drawArrow ({ at, at + d }, 1.0f, 4.5f, 2.5f);
+        g.drawArrow ({ at, at - d }, 1.0f, 4.5f, 2.5f);
+    }
     if (model.selected.count (b.index) > 0)
     {
         // selection: a separate frame 3 px outside the box, white line just inside it (ixi guide §3)
@@ -305,6 +329,15 @@ PopupMenu FieldComponent::boxMenu (int index) const
         sound.addItem (itemSound + (int) i, model.library[i]->name, true, model.library[i]->id == b->sampleId);
     m.addSubMenu ("sound", sound, ! model.library.empty());
     m.addSeparator();
+    bool allPan = true, allPitch = true;
+    for (int i : model.targetBoxes())
+    {
+        allPan &= model.boxes[(size_t) i].lockPan;
+        allPitch &= model.boxes[(size_t) i].lockPitch;
+    }
+    m.addItem (itemLockPan, "lock pan", true, allPan);
+    m.addItem (itemLockPitch, "lock pitch", true, allPitch);
+    m.addSeparator();
     m.addItem (itemPlay, model.isPlaying() ? "stop" : "play");
     return m;
 }
@@ -314,6 +347,13 @@ void FieldComponent::boxMenuChosen (int index, int item, bool wasPlaying)
     const auto* b = model.getBox (index);
     if (b == nullptr) return;
     if (item == itemMute) model.setMuteSelected (! b->mute);
+    else if (item == itemLockPan || item == itemLockPitch)
+    {
+        const bool pan = item == itemLockPan;
+        bool all = true;   // the tick that the menu showed
+        for (int i : model.targetBoxes()) all &= pan ? model.boxes[(size_t) i].lockPan : model.boxes[(size_t) i].lockPitch;
+        model.setLockSelected (pan, ! all);
+    }
     else if (item == itemImport) { if (onImportSound) onImportSound(); }
     else if (item == itemPlay) { if (model.isPlaying() == wasPlaying) model.togglePlay(); }   // it may have changed with the menu open
     else if (item >= itemSound && item < itemSound + (int) model.library.size())
@@ -409,16 +449,19 @@ std::vector<std::pair<int, Point<float>>> FieldComponent::draggedPositions (Poin
 {
     float dx = delta.x / std::max (1.0f, (float) getWidth());
     float dy = -delta.y / std::max (1.0f, (float) getHeight());
-    // the group moves together and stops at the edges (fixes ORIGINAL.md §6.9: no box is left outside)
+    // the group moves together and stops at the edges (fixes ORIGINAL.md §6.9: no box is left outside);
+    // a box that does not move that way (locked) does not stop the others
+    auto boxOf = [this] (int index) -> const Box& { return model.boxes[(size_t) index]; };
     for (auto& [index, from] : dragFrom)
     {
-        dx = jlimit (-from.x, 1.0f - from.x, dx);
-        dy = jlimit (-from.y, 1.0f - from.y, dy);
+        if (! boxOf (index).lockPan) dx = jlimit (-from.x, 1.0f - from.x, dx);
+        if (! boxOf (index).lockPitch) dy = jlimit (-from.y, 1.0f - from.y, dy);
     }
     // every dragged box sticks to the pitch grid on its own (as SpinDrum)
     std::vector<std::pair<int, Point<float>>> pos;
     for (auto& [index, from] : dragFrom)
-        pos.push_back ({ index, { from.x + dx, model.snapY (jlimit (0.0f, 1.0f, from.y + dy), pitchStepCents()) } });
+        pos.push_back ({ index, { boxOf (index).lockPan ? from.x : from.x + dx,
+                                  boxOf (index).lockPitch ? from.y : model.snapY (jlimit (0.0f, 1.0f, from.y + dy), pitchStepCents()) } });
     return pos;
 }
 
@@ -505,7 +548,8 @@ String FieldComponent::getTooltip()
     const auto p = model.engineParams();
     const float gain = model.gainOf (*b);
     String t;
-    t << "Box " << (b->index + 1) << (b->mute ? " (muted)" : "") << "\n"
+    t << "Box " << (b->index + 1) << (b->mute ? " (muted)" : "")
+      << (b->locked() ? " (locked)" : b->lockPan ? " (pan locked)" : b->lockPitch ? " (pitch locked)" : "") << "\n"
       << "sound: " << model.sampleNameOf (*b) << "\n"
       << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (*b)) : String ("off")) << "\n"
       << "volume: " << (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : String ("out of the circle")) << "\n"

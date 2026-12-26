@@ -11,7 +11,7 @@
 namespace stocksynth
 {
 
-/** N equal segments, one selected (the Mode: Stutter / Gap loop / Loop); the look of ixi::ui::SegmentedToggle. */
+/** N equal segments, one selected (the Mode: Stutter / Loop), or none; the look of ixi::ui::SegmentedToggle. */
 class ChoiceToggle : public juce::Component, public juce::SettableTooltipClient
 {
 public:
@@ -63,6 +63,29 @@ private:
     int selected = 0;
 };
 
+/** Several independent switches in one control (Lock: PAN | PITCH), from Lauki. A line under the text: on in some of the boxes. */
+class MultiToggle : public juce::Component, public juce::TooltipClient
+{
+public:
+    enum State { Off, On, Mixed };
+    struct Item { juce::String text; juce::Colour colour; juce::String tooltip; };
+    explicit MultiToggle (std::vector<Item> i) : items (std::move (i)), st (items.size(), Off)
+    {
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    }
+    void set (std::vector<State> s) { if (st != s) { st = std::move (s); repaint(); } }
+    State get (int i) const { return st[(size_t) i]; }
+    std::function<void (int index, bool on)> onChange;
+    juce::Rectangle<float> part (int i) const;
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    juce::String getTooltip() override { return items[(size_t) partAt (getMouseXYRelative().toFloat())].tooltip; }
+private:
+    int partAt (juce::Point<float>) const;
+    std::vector<Item> items;
+    std::vector<State> st;
+};
+
 /** SAMPLING card meter: the chosen source (one bar if mono) with the Start at level (from Lauki). */
 class RecMeter : public juce::Component, public juce::SettableTooltipClient
 {
@@ -100,7 +123,10 @@ public:
     bool muteShownOn() const { return muteRow.seg.getState(); }
     ixi::SessionRow sessionRow { "StockSynth" };
     juce::ComboBox sampleBox;
-    ChoiceToggle modeSeg { { "Stutter", "Gap loop", "Loop" }, ixi::ui::slate800 };
+    ChoiceToggle modeSeg { { "Stutter", "Loop" }, ixi::ui::slate800 };   // kOfferedModes
+    MultiToggle lockToggle { {
+        { "PAN", juce::Colour (0xffbe123c), "Lock the pan: the box only moves up and down. Also in the right-click menu" },
+        { "PITCH", juce::Colour (0xffbe123c), "Lock the pitch: the box only moves left and right. Also in the right-click menu" } } };
 
 private:
     void boxesChanged() override { syncFromModel(); }
@@ -131,8 +157,7 @@ private:
     // BOXES
     ixi::ui::Heading boxesHead { "Boxes" };
     ixi::ui::Badge boxesBadge;
-    Btn selectAllBtn { "Select all", Btn::normal(), 11.0f }, selectNoneBtn { "Select none", Btn::normal(), 11.0f };
-    Txt sampleLbl;
+    Txt sampleLbl, lockLbl { ixi::ui::sans (11.0f), ixi::ui::slate700 };
     Btn loadBtn { "Load Sample(s)", Btn::dark(), 11.0f };
     ixi::ui::ConfirmButton deleteSampleBtn { "delete", Btn::danger(), 10.0f }, deleteAllBtn { "delete all", Btn::danger(), 10.0f };
     ToggleRow muteRow { juce::Colour (0xffbe123c) };
@@ -147,7 +172,7 @@ private:
 
     // SOUND
     ixi::ui::Heading soundHead { "Sound" };
-    Txt modeLbl, modeHelp { ixi::ui::sans (10.0f), ixi::ui::muted };
+    Txt modeLbl;
     Txt pitchLbl, pitchVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight }, pitchScale;
     juce::Slider pitchRange { juce::Slider::TwoValueHorizontal, juce::Slider::NoTextBox };
     Txt gridLbl;

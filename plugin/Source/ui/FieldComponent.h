@@ -42,7 +42,7 @@ public:
     std::function<void()> onImportSound;   // the box menu
     /** The right button's menu (ixi guide §3): it acts on the selected boxes, this one among them. */
     juce::PopupMenu boxMenu (int index) const;
-    enum MenuItem { itemMute = 1, itemImport, itemPlay, itemSound = 100 };
+    enum MenuItem { itemMute = 1, itemImport, itemPlay, itemLockPan, itemLockPitch, itemSound = 100 };
     void boxMenuChosen (int index, int item, bool wasPlaying);
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override { hoverIndex = -1; }

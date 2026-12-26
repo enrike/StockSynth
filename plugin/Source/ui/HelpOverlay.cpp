@@ -20,8 +20,10 @@ BOXES
 - A box that enters the circle starts its sample from the beginning; one that leaves fades out. A sounding box is filled with the colour of its height; a silent one is white and faint. Selected boxes have a blue frame.
 - The BOXES card acts on the selected boxes, or on every box when none is selected: its label says which (BOX 3, 3 BOXES, or ALL BOXES in amber).
 - Sample (BOXES card): picking a sample gives it to those boxes. Under it: Load Sample(s); delete (click twice) removes the sample shown from the library and the boxes that play it go silent; delete all (click twice) empties the library. The files on disk are never touched.
-- Right-click a box for its menu: mute, import sound, sound (the library) and stop / play. It acts on the selected boxes if that one is among them.
+- Right-click a box for its menu: mute, import sound, sound (the library), lock pan, lock pitch and stop / play. It acts on the selected boxes if that one is among them.
 - Mute (or double-click a box): the box stays silent inside the circle; muted boxes show a diagonal.
+- Lock: PAN keeps the box from moving sideways, PITCH from moving up and down, with the mouse or the arrow keys. A box with one of them shows the arrow it can still follow; with both, a padlock. A line under PAN or PITCH: it is on in only some of the boxes. Sessions keep it.
+- The red line that crosses a sounding box is the playhead: where it is in its sample.
 - Hover over a box to see its sound, pitch, volume and pan (F switches this off).
 
 MICROPHONE
@@ -29,7 +31,7 @@ MICROPHONE
 - Auto move (A): the microphone wanders along random curves at a steady speed; it cannot be picked up while it moves. Turning it off leaves it where it is. Centre puts it back in the middle.
 
 SOUND
-- Mode, for every box (keys 1, 2, 3): Stutter restarts the sample 15 times a second (a buzz of its first moments); Gap loop plays the whole sample, a short gap, and again; Loop loops the whole sample without a gap.
+- Mode, for every box (keys 1, 2): Stutter restarts the sample 15 times a second (a buzz of its first moments); Loop loops the whole sample without a gap. Sessions made with the old Gap loop (a short gap between loops) still sound the same: neither button is lit then.
 - The pitch follows a box while you move it (Pitch Range and Grid are in SETTINGS). Pitch (X) off: every sample plays as it is.
 - Pan (P) off: every box in the centre.
 
@@ -59,7 +61,7 @@ SESSIONS, SETTINGS, TOP BAR
 
 SHORTCUTS
 Space ................. Play / stop
-1 / 2 / 3 ............. Mode: Stutter / Gap loop / Loop
+1 / 2 ................. Mode: Stutter / Loop
 Arrows (+Shift) ....... Move the selected boxes
 Ctrl / Cmd + A ........ Select all boxes
 Double-click .......... Mute / unmute a box

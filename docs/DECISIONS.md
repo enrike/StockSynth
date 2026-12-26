@@ -143,6 +143,17 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - Level: Vol of each is set so that a sound at full scale in every box, all in phase, stays under 0 dBFS wherever the microphone goes, without the limiter.
 - Stutter only plays the first 66 ms, so 4 is quiet with a sound that starts slowly.
 
+## The owner's notes on the panel and the boxes (2026-12-26, branch `box-lock-playhead`)
+
+- **Playhead** in every sounding box, red as Lauki, from left to right. In Stutter it hardly moves: only the first 66 ms play.
+- **The text under Mode is gone** (it was also cut off); it is in the Mode tooltip and in Help.
+- **Lock PAN | PITCH** as Lauki (its `MultiToggle`), in one line with Mute (guide §3), also in the box menu. A locked box does not
+  hold back a dragged group at the edges of the field. A preset or a new session puts the boxes in place whatever their locks, and leaves them off.
+- **Select all / Select none are gone**: Ctrl/Cmd + A and a click on empty space (or Esc) stay.
+- **Gap loop is not offered any more** (panel, keys: 1 Stutter, 2 Loop; changes decisions 5 and 12). The engine keeps it, and so does the
+  host's `mode` parameter: taking it out of the list would move Loop in the automation of existing projects. A session with it sounds
+  the same and is saved the same; the panel then lights neither mode.
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

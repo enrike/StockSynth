@@ -235,6 +235,29 @@ void testGapLoop()
     check (r.maxStep() < 0.05f, "gap loop: no clicks");
 }
 
+void testPhase()
+{
+    // where the playhead is drawn: a 0.5 s sample
+    Rig r ((int) (SR * 0.5));
+    r.p.mode = Mode::Loop;
+    r.box (0, 0.5f, 0.5f, 0);
+    auto at = [&] { return r.e->status.phase[0].load(); };
+    check (at() < 0, "playhead: nowhere before it sounds");
+    r.run (r.frames (0.25));
+    check (near (at(), 0.5, 0.01), "playhead: half way after half the sample (" + std::to_string (at()) + ")");
+    check (r.e->status.phase[1].load() < 0, "playhead: none in a silent box");
+    r.run (r.frames (0.375));
+    check (near (at(), 0.25, 0.03), "playhead: round again (" + std::to_string (at()) + ")");
+    r.p.play = false;
+    r.run (r.frames (0.2));
+    check (at() < 0, "playhead: none after stop");
+    Rig g ((int) (SR * 0.1));
+    g.p.mode = Mode::GapLoop;
+    g.box (0, 0.5f, 0.5f, 0);
+    g.run (g.frames (0.115));
+    check (g.e->status.phase[0].load() < 0, "playhead: none in the gap");
+}
+
 void testStutter()
 {
     Rig r ((int) SR);    // a 1 s ramp: each restart goes back to its start value (0.1)
@@ -498,6 +521,7 @@ int main (int argc, char** argv)
     testBlockSizeIndependence();
     testLoopSeamless();
     testGapLoop();
+    testPhase();
     testStutter();
     testPitch();
     testPan();

@@ -85,17 +85,12 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   Next: the notes below, one by one with the owner. To agree with the owner: the sound inside the app (row 26: `music_box`? may it be
   distributed?), `reverse sound` in the menu (the engine does not play backwards), copying a sound with the right-drag (row 24).
 
-## Owner's notes to think about (25 Dec 2026; written as said, nothing decided or built yet)
+## Owner's notes of 25 Dec 2026: done
 
-For StockSynth (the owner confirmed it; "spindrum" was a slip). To think about and agree with the owner before any work.
-- Playhead on the pads (boxes).
-- Mode: why is there a text under it explaining something? It is also cut off.
-- Pitch and pan lock: do them as in Lauki; copy from there and add it to the guide (through the guide session).
-- Remove the Select all and Select none buttons.
-- Gap loop makes no sense.
-- ~~On opening, it connects to the laptop's sound card instead of the USB one~~: solved (26 Dec) by choosing the USB one in Options >
-  Audio/MIDI Settings; it stays. The code is the same in every app: with JACK / PipeWire, `preferJack` saves the first card of the list at the
-  first start as if the user had chosen it. Not changed; whether to propose it for the guide is for the owner.
+Playhead, text under Mode, Lock, Select all / none and Gap loop: on branch `box-lock-playhead` (on `session-presets`), see DECISIONS.md; not tried by
+the owner yet. The sound card (it opened the laptop's one, not the USB one): solved by choosing the USB one in Options > Audio/MIDI Settings, it
+stays. The code is the same in every app: with JACK / PipeWire, `preferJack` saves the first card of the list at the first start as if
+the user had chosen it. Whether to propose changing that for the guide is for the owner.
 
 ## How to build and test here
 

@@ -73,6 +73,9 @@ enum class Mode { Stutter = 0, GapLoop = 1, Loop = 2 };
 constexpr int kNumModes = 3;
 inline constexpr const char* kModeIds[kNumModes]   = { "stutter", "gap", "loop" };
 inline constexpr const char* kModeNames[kNumModes] = { "Stutter", "Gap loop", "Loop" };
+/** The modes the app offers (panel, keys 1 and 2). Gap loop is not one of them (owner, Dec 2026): it stays in the engine and in
+    the host's list, so that the sessions and projects made with it sound the same. */
+inline constexpr Mode kOfferedModes[] = { Mode::Stutter, Mode::Loop };
 constexpr int kDefaultMode = 2;        // the original starts in mode 2 (looped)
 
 float dbToGain (float db) noexcept;
@@ -122,6 +125,7 @@ struct Status
 {
     std::atomic<float> micX { 0.5f }, micY { 0.5f };            // where the microphone is (also with Auto move)
     std::array<std::atomic<float>, NUM_BOXES> level {};         // 0..1: the box's gain now (drawing)
+    std::array<std::atomic<float>, NUM_BOXES> phase {};         // 0..1: where the box is in its sample, -1 = nowhere (drawing)
     std::atomic<int32_t> sounding { 0 };                        // boxes sounding now (top bar badge)
     std::atomic<float> peakL { 0.0f }, peakR { 0.0f };          // max since the last read (what comes out, see meter())
     std::atomic<int32_t> retiredRefs { 0 };                     // voices still using retired samples

@@ -160,7 +160,7 @@ void Model::resetBoxes()
         b.x = p.x; b.y = p.y;
         b.sampleId = 0;
         b.pending.reset();
-        b.mute = false;
+        b.mute = b.lockPan = b.lockPitch = false;
         boxChanged (b);
     }
     for (int b = 0; b < NUM_BOXES; ++b) order[(size_t) b] = b;
@@ -315,8 +315,8 @@ void Model::moveBoxes (const std::vector<std::pair<int, Point<float>>>& position
     for (auto& [index, pt] : positions)
         if (auto* b = getBox (index))
         {
-            b->x = jlimit (0.0f, 1.0f, pt.x);
-            b->y = jlimit (0.0f, 1.0f, pt.y);
+            if (! b->lockPan) b->x = jlimit (0.0f, 1.0f, pt.x);
+            if (! b->lockPitch) b->y = jlimit (0.0f, 1.0f, pt.y);
             boxChanged (*b);
         }
     notifyBoxes();
@@ -339,6 +339,13 @@ std::vector<int> Model::targetBoxes() const
 void Model::setMuteSelected (bool on)
 {
     for (int i : targetBoxes()) { boxes[(size_t) i].mute = on; boxChanged (boxes[(size_t) i]); }
+    notifyBoxes();
+    notifySelection();
+}
+
+void Model::setLockSelected (bool pan, bool on)
+{
+    for (int i : targetBoxes()) (pan ? boxes[(size_t) i].lockPan : boxes[(size_t) i].lockPitch) = on;
     notifyBoxes();
     notifySelection();
 }
@@ -787,6 +794,8 @@ var Model::toSessionJson() const
         o->setProperty ("y", r4 (b.y));
         o->setProperty ("sample", indexOf (b));
         o->setProperty ("mute", b.mute);
+        if (b.lockPan) o->setProperty ("lockPan", true);
+        if (b.lockPitch) o->setProperty ("lockPitch", true);
         arr.add (var (o.release()));
     }
     for (int i : selected) sel.add (i);
@@ -989,6 +998,8 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         b.x = (float) num (v["x"], 0, 1, g.x);
         b.y = (float) num (v["y"], 0, 1, g.y);
         b.mute = (bool) v["mute"];
+        b.lockPan = (bool) v["lockPan"];
+        b.lockPitch = (bool) v["lockPitch"];
         if (keepSounds)
         {
             // each box keeps its sound (also one still missing); one without any takes the current sound
