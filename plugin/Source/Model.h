@@ -140,6 +140,7 @@ public:
     bool tooltipOn = true;                   // F: hover info
     std::atomic<float> aspect { DEFAULT_ASPECT };   // field width / height, set by the editor (read by the audio thread)
 
+    const Box* getBox (int index) const { return index >= 0 && index < NUM_BOXES ? &boxes[(size_t) index] : nullptr; }
     Box* getBox (int index) { return index >= 0 && index < NUM_BOXES ? &boxes[(size_t) index] : nullptr; }
     SampleItem* getSample (int id);
     const SampleItem* getSample (int id) const;
@@ -164,6 +165,11 @@ public:
     void bringToFront (int index);
     void moveBoxes (const std::vector<std::pair<int, juce::Point<float>>>& positions);   // index -> new x, y (not on a locked axis)
     void nudgeSelected (float dx, float dy);       // normalised
+    bool hasSound (const Box& b) const { return getSample (b.sampleId) != nullptr || b.pending.has_value(); }   // also one not found yet
+    /** The boxes that get `from`'s sound when it is dropped on `to` (ixi guide §3): every selected one but `from` if `to` is selected, else `to`. */
+    std::vector<int> soundTargets (int from, int to) const;
+    /** Copies it to them and says so in a toast. Returns how many got it. */
+    int copySound (int from, int to);
     /** Lock the pan (or the pitch) of the target boxes: neither dragging nor the arrows move them that way. */
     void setLockSelected (bool pan, bool on);
     /** What the BOXES card acts on (ixi guide §3): the selected boxes, or every box when none is selected. */

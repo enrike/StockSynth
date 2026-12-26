@@ -10,6 +10,7 @@ using namespace ixi::ui;
 static constexpr float MIC_UNITS = 15.0f;       // the cross (original: 15 x 15 px)
 static constexpr float FAINT = 0.17f;           // silent / muted boxes (original: blend 17)
 static const Colour BORDER { 0xff666666 };      // box border (original)
+static constexpr float SOUND_DRAG_PX = 4.0f;    // right button: less is a click (ixi guide §3)
 static const Colour PLAYHEAD { 0xffdc2626 };    // as Lauki
 static const Colour SELECTION { 0xff2563eb };   // selection mark (ixi guide §3), separate from the border
 
@@ -294,6 +295,7 @@ void FieldComponent::paint (Graphics& g)
         for (int i : model.order)
             if ((model.selected.count (i) > 0) == selectedPass) paintBox (g, model.boxes[(size_t) i]);
     paintMic (g);
+    if (isDraggingSound()) paintSoundDrag (g);
     if (drag == Drag::Box && ! box.isEmpty())
     {
         Path rect, dashed;
@@ -313,6 +315,50 @@ void FieldComponent::paint (Graphics& g)
                           "press Play (Space) and move the microphone or the boxes.",
                           getLocalBounds().reduced (40).removeFromBottom (60), Justification::centred, 3);
     }
+}
+
+/** The right-button drag (ixi guide §3): a dotted line from the box to the pointer, ringed in blue the boxes that will get the sound,
+    and a label with what the release will do. There is no "copy all": a box has nothing else to copy but its place, its mute and its locks. */
+void FieldComponent::paintSoundDrag (Graphics& g)
+{
+    const auto* src = model.getBox (grabbedIndex);
+    if (src == nullptr) return;
+    const bool sound = model.hasSound (*src);
+    if (sound)
+        for (int i : model.soundTargets (grabbedIndex, soundTarget))
+        {
+            const auto& b = model.boxes[(size_t) i];
+            const auto r = Rectangle<float> (boxPx(), boxPx()).withCentre (toPx (b.x, b.y)).expanded (4.0f);
+            g.setColour (blue.withAlpha (0.12f));
+            g.fillRect (r);
+            g.setColour (blue);
+            g.drawRect (r, 2.0f);
+        }
+    const auto from = toPx (src->x, src->y);
+    const auto d = soundPointer - from;
+    const float half = boxPx() * 0.5f, far = std::max (std::abs (d.x), std::abs (d.y));
+    if (far > half)
+    {
+        const auto start = from + d * (half / far);   // from the edge of the box
+        Path line, dotted;
+        line.startNewSubPath (start);
+        line.lineTo (soundPointer);
+        const float dashes[] = { 2.0f, 3.0f };
+        PathStrokeType (1.5f).createDashedStroke (dotted, line, dashes, 2);
+        g.setColour (blue);
+        g.fillPath (dotted);
+        g.fillEllipse (start.x - 2.5f, start.y - 2.5f, 5.0f, 5.0f);
+    }
+    const String text = sound ? "copy sound" : "no sound to copy";
+    const auto font = sans (11.0f);
+    const float w = textWidth (font, text) + 14.0f, h = 20.0f;
+    const float x = soundPointer.x + 16.0f + w <= (float) getWidth() ? soundPointer.x + 16.0f : soundPointer.x - 10.0f - w;
+    const Rectangle<float> pill (x, jlimit (0.0f, jmax (0.0f, (float) getHeight() - h), soundPointer.y + 14.0f), w, h);
+    g.setColour (slate900.withAlpha (0.9f));
+    g.fillRoundedRectangle (pill, 5.0f);
+    g.setColour (Colours::white);
+    g.setFont (font);
+    g.drawText (text, pill, Justification::centred);
 }
 
 // ---------------------------------------------------------------- the box menu (ixi guide §3, "Item context menu")
@@ -377,7 +423,7 @@ void FieldComponent::endDrag()
     buttonsUpTicks = 0;
     box = {};
     dragFrom.clear();
-    grabbedIndex = -1;
+    grabbedIndex = soundTarget = -1;
     updateCursor();
     repaint();
 }
@@ -392,12 +438,14 @@ void FieldComponent::mouseDown (const MouseEvent& e)
 
     if (mods.isPopupMenu())
     {
-        // right button: the box's menu, at mouse up (the original muted: now a double-click)
+        // right button (ixi guide §3): a click opens the box's menu at mouse up, a drag takes its sound to another box.
+        // Nothing is selected yet: the drag may go to the selection. (The original muted: now a double-click)
         if (index < 0) return;
-        drag = Drag::Menu;
+        drag = Drag::Sound;
+        soundTarget = -1;
         moved = false;
         grabbedIndex = index;
-        dragStart = pos;
+        dragStart = soundPointer = pos;
         return;
     }
 
@@ -465,6 +513,17 @@ std::vector<std::pair<int, Point<float>>> FieldComponent::draggedPositions (Poin
     return pos;
 }
 
+void FieldComponent::dragSound (Point<float> pointer)
+{
+    if (! moved && pointer.getDistanceFrom (dragStart) < SOUND_DRAG_PX) return;
+    if (! moved) { setMouseCursor (MouseCursor::CopyingCursor); setRate (60); }
+    moved = true;
+    soundPointer = pointer;
+    const int t = boxAt (pointer);
+    soundTarget = t == grabbedIndex ? -1 : t;
+    repaint();
+}
+
 void FieldComponent::mouseDrag (const MouseEvent& e)
 {
     lastMouse = e.position;
@@ -474,7 +533,7 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
         const auto n = toNorm (e.position);
         model.setMic (n.x, n.y);
     }
-    if (drag == Drag::Menu) { moved = moved || e.position.getDistanceFrom (dragStart) >= 4.0f; return; }
+    if (drag == Drag::Sound) { dragSound (e.position); return; }
     if (drag == Drag::Boxes)
     {
         if (! moved && e.position.getDistanceFrom (dragStart) < 2.0f) return;
@@ -496,15 +555,15 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
     }
 }
 
-void FieldComponent::mouseUp (const MouseEvent&)
+void FieldComponent::mouseUp (const MouseEvent& e)
 {
     // a click (no drag) on a box of a group selects only it
     const int index = grabbedIndex;
-    if (drag == Drag::Menu)
+    if (drag == Drag::Sound)
     {
-        const bool click = ! moved;
+        const bool click = ! moved && e.position.getDistanceFrom (dragStart) < SOUND_DRAG_PX;
         endDrag();
-        if (! click) return;
+        if (! click) { model.copySound (index, boxAt (e.position)); return; }   // on itself or on the field: nothing
         if (! model.selected.count (index)) model.selectOnly (index);
         auto menu = boxMenu (index);
         menu.setLookAndFeel (&getLookAndFeel());   // a menu takes JUCE's colours by itself

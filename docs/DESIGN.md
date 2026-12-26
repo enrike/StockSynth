@@ -102,7 +102,8 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
     keeps its meter and state, SESSIONS the session's name, SETTINGS the grid or scale. First time SAMPLING and
     SESSIONS closed; then as left (`foldedCards` in the plugin state, not in the session files).
 - **Mouse** (original): click a box = select (Shift adds), drag = move (the group if several are selected); drag on
-  empty space = box selection; double-click a box = mute; right click = its menu (mute, import sound…, sound ▸, lock pan, lock pitch, stop / play); click the microphone = pick it up, next click on empty
+  empty space = box selection; double-click a box = mute; right click = its menu (mute, import sound…, sound ▸, lock pan, lock pitch, stop / play);
+  drag it with the right button onto another box = copy its sound there; click the microphone = pick it up, next click on empty
   space = put it down there.
 - **Keys** (decision 12): Space play / stop · 1 / 2 modes · arrows move the selection (Shift × 5) ·
   Ctrl/Cmd+A select all · A auto move · P pan · X pitch · F tooltip · G guides · R sampling · H / ? help ·

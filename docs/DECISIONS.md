@@ -122,7 +122,7 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
   before this points elsewhere: a choice parameter is automated as a fraction of its list (the same in every ixi app).
 - **Right button = the box's menu** (guide §3): mute / unmute, import sound…, sound ▸, stop / play. Mute: double-click. Changes
   decision 12 and the original. Not there yet: `reverse sound` (the engine does not play backwards: a new feature, to agree with
-  the owner) and copying a sound by dragging with the right button (SYNC row 24: whether it makes sense here is to be looked at).
+  the owner).
 - **Esc never stops the sound** (guide §3; changes "Esc puts a carried microphone down and stops"). Order: a drag, a carried
   microphone, the help, a text box, full screen, the selection.
 - **Background image**: the guide's `BackImage.h`; the picture inside old sessions is read on the loader thread too.
@@ -150,6 +150,8 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - **The text under Mode is gone** (it was also cut off); it is in the Mode tooltip and in Help.
 - **Lock PAN | PITCH** as Lauki (its `MultiToggle`), in one line with Mute (guide §3), also in the box menu. A locked box does not
   hold back a dragged group at the edges of the field. A preset or a new session puts the boxes in place whatever their locks, and leaves them off.
+- **Copying a sound** by dragging with the right button (guide §3, SYNC row 24; the owner missed it). Only "copy sound": a box has nothing else that
+  "copy all" would take (it leaves out place, mute and locks), so Shift changes nothing. No `copy sound to` in the menu: the field shows no number on the boxes.
 - **Select all / Select none are gone**: Ctrl/Cmd + A and a click on empty space (or Esc) stay.
 - **Gap loop is not offered any more** (panel, keys: 1 Stutter, 2 Loop; changes decisions 5 and 12). The engine keeps it, and so does the
   host's `mode` parameter: taking it out of the list would move Loop in the automation of existing projects. A session with it sounds

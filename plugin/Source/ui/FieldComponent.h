@@ -37,6 +37,8 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;   // mutes the box
+    bool isDraggingSound() const { return drag == Drag::Sound && moved; }   // the right button, from one box to another
+    void dragSound (juce::Point<float> pointer);
     /** Esc: a drag goes back to where it began. False if there was none. */
     bool cancelDrag();
     std::function<void()> onImportSound;   // the box menu
@@ -59,6 +61,7 @@ private:
     void paintGuides (juce::Graphics&);
     void paintBox (juce::Graphics&, const Box&);
     void paintMic (juce::Graphics&);
+    void paintSoundDrag (juce::Graphics&);
     void endDrag();
     void updateCursor();
     void setRate (int hz);
@@ -69,9 +72,9 @@ private:
     ixi::BackImage::Scaled scaledImage;   // the user's image at the field's size
     juce::String guidesKey;
 
-    enum class Drag { None, Boxes, Box, Menu } drag = Drag::None;
-    int grabbedIndex = -1, hoverIndex = -1;
-    juce::Point<float> dragStart;                          // px
+    enum class Drag { None, Boxes, Box, Sound } drag = Drag::None;
+    int grabbedIndex = -1, hoverIndex = -1, soundTarget = -1;   // soundTarget: the box under a sound being dragged
+    juce::Point<float> dragStart, soundPointer;            // px
     std::vector<std::pair<int, juce::Point<float>>> dragFrom;   // index -> normalised position at mouse down
     juce::Rectangle<float> box;
     bool boxAdds = false, moved = false, clickedInGroup = false;

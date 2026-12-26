@@ -99,7 +99,7 @@ struct Runner : private Timer
 
     void start()
     {
-        dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("stocksynth_plugin_tests");
+        dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("stocksynth_plugin_tests_" + Uuid().toString());   // its own: two builds may be tested at once
         dir.deleteRecursively();
         dir.createDirectory();
         musicBox = File (STOCKSYNTH_TEST_DATA).getChildFile ("music_box.wav");
@@ -750,6 +750,52 @@ struct Runner : private Timer
                     m.setLockSelected (true, false);
                     m.setLockSelected (false, false);
                     m.setPlaying (true);
+                }
+                {
+                    // ---- the right button dragged: the sound of a box goes to another one (ixi guide §3)
+                    const auto right = ModifierKeys (ModifierKeys::rightButtonModifier);
+                    auto at = [&] (int i) { return field.toPx (m.boxes[(size_t) i].x, m.boxes[(size_t) i].y); };
+                    const int a = m.library[0]->id, b = m.library[1]->id;
+                    for (auto& x : m.boxes) { x.sampleId = a; x.pending.reset(); }
+                    m.boxes[2].sampleId = b;
+                    m.pushAll();
+                    m.setSelection ({ 8 });
+                    const auto place = m.boxes[4];
+                    // dragSound: mouseDrag asks the real mouse for its buttons, and here there is none
+                    auto dragTo = [&] (int from, Point<float> to, bool release)
+                    {
+                        field.mouseDown (mouseAt (field, at (from), right));
+                        field.dragSound (to);
+                        if (release) field.mouseUp (mouseAt (field, to, right));
+                    };
+                    dragTo (2, at (4), false);
+                    check (field.isDraggingSound() && m.selected == std::set<int> { 8 }, "right drag: it is a sound drag, and selects nothing");
+                    field.repaint();
+                    snapshot ("copy_sound.png");
+                    snapshot ("copy_sound@2x.png", 2.0f);
+                    check (field.cancelDrag() && ! field.isDraggingSound(), "Esc cancels it");
+                    field.mouseUp (mouseAt (field, at (4), right));
+                    check (m.boxes[4].sampleId == a, "cancelled: nothing copied");
+                    const int windows = Desktop::getInstance().getNumComponents();   // the menu of the test before may still be closing
+                    dragTo (2, at (4), true);
+                    check (m.boxes[4].sampleId == b && m.boxes[8].sampleId == a && m.selected == std::set<int> { 8 }
+                           && std::abs (m.boxes[4].x - place.x) + std::abs (m.boxes[4].y - place.y) < 1.0e-6f, "right drag to another box: only that one gets the sound, and stays in its place");
+                    check (Desktop::getInstance().getNumComponents() == windows, "a drag opens no menu");
+                    m.setSelection ({ 2, 7, 8, 9 });
+                    dragTo (2, at (8), true);
+                    check (m.boxes[7].sampleId == b && m.boxes[8].sampleId == b && m.boxes[9].sampleId == b && m.boxes[1].sampleId == a, "to a selected box: every selected one gets it");
+                    dragTo (0, { 3.0f, 3.0f }, true);
+                    dragTo (0, at (0) + Point<float> (6.0f, 0.0f), true);
+                    int bs = 0;
+                    for (auto& x : m.boxes) bs += x.sampleId == b ? 1 : 0;
+                    check (bs == 5, "to empty space or to itself: nothing");
+                    m.boxes[0].sampleId = 0;
+                    m.boxChanged (m.boxes[0]);
+                    dragTo (0, at (1), true);
+                    check (m.boxes[1].sampleId == a, "a box with no sound copies nothing");
+                    for (auto& x : m.boxes) x.sampleId = a;
+                    m.pushAll();
+                    m.clearSelection();
                 }
                 field.mouseMove (mouseAt (field, b2));
                 check (field.getTooltip().contains ("Box 3") && field.getTooltip().contains ("music_box"), "tooltip: box and sound");

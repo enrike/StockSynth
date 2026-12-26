@@ -343,6 +343,36 @@ void Model::setMuteSelected (bool on)
     notifySelection();
 }
 
+std::vector<int> Model::soundTargets (int from, int to) const
+{
+    std::vector<int> t;
+    if (to == from || getBox (from) == nullptr || getBox (to) == nullptr) return t;
+    if (selected.count (to) == 0) return { to };
+    for (int i : selected) if (i != from) t.push_back (i);
+    return t;
+}
+
+int Model::copySound (int from, int to)
+{
+    const auto ids = soundTargets (from, to);
+    if (ids.empty()) return 0;
+    const Box src = *getBox (from);
+    const String number (from + 1);
+    if (! hasSound (src)) { notifyToast ("Box " + number + " has no sound to copy."); return 0; }
+    for (int i : ids)
+    {
+        auto& b = boxes[(size_t) i];
+        b.sampleId = src.sampleId;
+        b.pending = src.pending;
+        boxChanged (b);
+    }
+    notifyBoxes();
+    notifySelection();
+    notifyToast ("Sound of box " + number + " (" + sampleNameOf (src) + ") copied to "
+                 + (ids.size() == 1 ? "box " + String (ids[0] + 1) : String ((int) ids.size()) + " boxes") + ".");
+    return (int) ids.size();
+}
+
 void Model::setLockSelected (bool pan, bool on)
 {
     for (int i : targetBoxes()) (pan ? boxes[(size_t) i].lockPan : boxes[(size_t) i].lockPitch) = on;

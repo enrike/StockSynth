@@ -87,8 +87,8 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
 
 ## Owner's notes of 25 Dec 2026: done
 
-Playhead, text under Mode, Lock, Select all / none and Gap loop: on branch `box-lock-playhead` (on `session-presets`), see DECISIONS.md; not tried by
-the owner yet. The sound card (it opened the laptop's one, not the USB one): solved by choosing the USB one in Options > Audio/MIDI Settings, it
+Playhead, text under Mode, Lock, Select all / none and Gap loop, and copying a sound with a right-button drag: on branch `box-lock-playhead` (on `session-presets`), see DECISIONS.md. The
+owner is trying it (the playhead: seen in Loop, it hardly moves in Stutter). The sound card (it opened the laptop's one, not the USB one): solved by choosing the USB one in Options > Audio/MIDI Settings, it
 stays. The code is the same in every app: with JACK / PipeWire, `preferJack` saves the first card of the list at the first start as if
 the user had chosen it. Whether to propose changing that for the guide is for the owner.
 
@@ -98,6 +98,12 @@ the user had chosen it. Whether to propose changing that for the guide is for th
   `box-lock-playhead`, for the owner to listen to; if it still pumps, tell the guide session with which sounds and Vol.
 - The wheel over a slider was not tried: `plugin_tests` now turns it over the sliders of the panel, and it works with a real mouse.
 - Sampling the output again and again comes back lower: the owner leaves it as it is (DECISIONS.md).
+
+## Ideas of the owner (nothing decided)
+
+- An ambisonics mode, "or something like that" (26 Dec 2026). The field is already a listener (the microphone) with sounds around it. Today the pan is the
+  box's place on the field, not its direction from the microphone. Steps talked about: the pan heard from the microphone, in stereo; then binaural for headphones;
+  then a first-order output (AmbiX, 4 channels) for a DAW.
 
 ## How to build and test here
 
