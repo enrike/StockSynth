@@ -103,7 +103,8 @@ the user had chosen it. Whether to propose changing that for the guide is for th
 
 - An ambisonics mode, "or something like that" (26 Dec 2026). The field is already a listener (the microphone) with sounds around it. Today the pan is the
   box's place on the field, not its direction from the microphone. Steps talked about: the pan heard from the microphone, in stereo; then binaural for headphones;
-  then a first-order output (AmbiX, 4 channels) for a DAW.
+  then a first-order output (AmbiX, 4 channels) for a DAW. The first one is a trial, on branch `pan-from-mic` (on `box-lock-playhead`): "Pan from microphone" in
+  SOUND, off at first. The owner has to hear it and say whether it stays.
 
 ## How to build and test here
 

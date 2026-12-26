@@ -322,6 +322,30 @@ void testPan()
     check (near (r.L.back(), r.R.back(), 1e-4), "pan off: centred");
 }
 
+void testPanFromMic()
+{
+    Rig r;
+    r.p.panOn = r.p.panFromMic = true;
+    const float x = Rig::right (100);
+    auto pan = [&] (float bx, float by, float mx, float my) { return StockEngine::panFor (bx, by, mx, my, r.p); };
+    check (pan (x, 0.5f, 0.5f, 0.5f) > 0.95f && near (pan (x, 0.5f, Rig::right (200), 0.5f), -pan (x, 0.5f, 0.5f, 0.5f), 1e-4), "pan from the microphone: right of it, right; left of it, left");
+    check (near (pan (0.9f, 0.8f, 0.9f, 0.3f), 0, 1e-6) && near (pan (0.2f, 0.4f, 0.2f, 0.4f), 0, 1e-6), "straight ahead, behind or under it: the centre");
+    // sideways across a box it goes from one side to the other with no jump
+    float last = pan (0.5f, 0.5f, Rig::right (-60), 0.5f), most = 0;
+    for (int k = -59; k <= 60; ++k) { const float q = pan (0.5f, 0.5f, Rig::right ((float) k), 0.5f); most = std::max (most, std::abs (q - last)); last = q; }
+    check (most < 0.05f && last < -0.9f, "no jump when a box passes under it (" + std::to_string (most) + ")");
+    // the same box, first at the right and then at the left of the microphone
+    r.box (0, x, 0.5f);
+    r.run (r.frames (0.2));
+    check (r.R.back() > r.L.back() * 5.0f, "the engine: at the right");
+    r.mic (Rig::right (200), 0.5f);
+    r.run (r.frames (0.4));
+    check (r.L.back() > r.R.back() * 5.0f, "the microphone goes to the other side: at the left");
+    check (r.maxStep() < 0.05f, "with no click");
+    r.p.panFromMic = false;
+    check (near (pan (0.75f, 0.1f, 0.9f, 0.9f), 0.5f, 1e-6), "off: the place on the field");
+}
+
 void testMuteAndStop()
 {
     Rig r;
@@ -525,6 +549,7 @@ int main (int argc, char** argv)
     testStutter();
     testPitch();
     testPan();
+    testPanFromMic();
     testMuteAndStop();
     testLeaveAndEnter();
     testSwapSample();

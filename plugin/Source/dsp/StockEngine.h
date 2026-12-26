@@ -55,6 +55,8 @@ constexpr float AUTO_SPEED = 100.0f;   // Auto move, units per second (original:
 constexpr float AUTO_LOOPINESS = 10.0f;// Auto move, deviation from a straight path (original)
 constexpr float AUTO_MARGIN = 10.0f;   // Auto move stays this far from the edges
 
+constexpr float MIC_HEIGHT = 0.2f;     // Pan from the microphone: how far over the field it listens, as a part of Range (no jump when a box passes under it)
+
 constexpr double STUTTER_HZ = 15.0;    // Stutter: restarts per second (the original's frame rate)
 constexpr double GAP_S = 0.033;        // Gap loop: silence between two passes (the original's average gap)
 constexpr double GRAIN_XFADE_S = 0.003;// Stutter: crossfade between two grains
@@ -116,6 +118,7 @@ struct Params
     PitchGrid pitchGrid = PitchGrid::Off;
     int scale = kDefaultScale;
     bool pitchOn = true, panOn = true;
+    bool panFromMic = false;           // the pan is where the microphone hears the box, not its place on the field
     bool play = false;                 // Play / Stop (Space)
     bool autoMove = false;
 };
@@ -154,6 +157,8 @@ public:
 
     /** Pitch (semitones) of a box at height y (0..1) with these parameters. Shared with the UI. */
     static double pitchFor (float y, const Params& p) noexcept;
+    /** Pan (-1..1) of a box with the microphone at micX, micY. Shared with the UI. */
+    static float panFor (float x, float y, float micX, float micY, const Params& p) noexcept;
     /** Distance in units between two normalised points of a field with this aspect. */
     static float distance (float x0, float y0, float x1, float y1, float aspect) noexcept;
     /** Gain (0..1) of a box at distance d from the microphone with this radius: 1 at the centre, 0 at the edge. */

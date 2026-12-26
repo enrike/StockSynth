@@ -33,7 +33,7 @@ def preset(name, boxes, mic=(.5, .5), auto=False, mode="loop", rng=128, pitch=(-
     assert all(0 <= b["x"] <= 1 and 0 <= b["y"] <= 1 for b in bx), name
     d = {"app": "StockSynth", "version": 1, "savedAt": "2026-12-26T20:00:00.000Z",
          "settings": {"masterVolumeDb": vol, "range": rng, "mode": mode, "pitchMin": lo, "pitchMax": hi, "pitchGrid": grid, "scale": scale,
-                      "pitchOn": True, "panOn": True, "limiter": True, "background": background, "guides": guides, "tooltip": True},
+                      "pitchOn": True, "panOn": True, "panFromMic": False, "limiter": True, "background": background, "guides": guides, "tooltip": True},
          "boxes": bx, "selected": [], "order": list(range(16)), "mic": {"x": mic[0], "y": mic[1], "autoMove": auto}}
     OUT.mkdir(exist_ok=True)
     (OUT / f"{name}.json").write_text(json.dumps(d, indent=2) + "\n")

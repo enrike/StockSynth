@@ -110,7 +110,7 @@ void FieldComponent::paintGuides (Graphics& g)
 {
     const auto p = model.engineParams();
     const String key = String (getWidth()) + "x" + String (getHeight()) + "|" + model.background.toString() + "|"
-                     + String ((int) model.guidesVisible) + String ((int) p.pitchOn) + String ((int) p.panOn) + "|"
+                     + String ((int) model.guidesVisible) + String ((int) p.pitchOn) + String ((int) p.panOn) + String ((int) p.panFromMic) + "|"
                      + String (p.pitchMin) + ":" + String (p.pitchMax) + ":" + String ((int) p.pitchGrid) + ":" + String (p.scale)
                      + "|" + model.bgImage.id + ":" + String (model.bgImage.amount, 3) + ":" + String ((int) model.bgImage.crop);
     if (guides.isValid() && key == guidesKey) { g.drawImageAt (guides, 0, 0); return; }
@@ -203,9 +203,11 @@ void FieldComponent::paintGuides (Graphics& g)
         gg.drawText ("Pitch off (X)", Rectangle<float> (4, 4, 120, 12), Justification::topLeft);
     }
     gg.setColour (line.withAlpha (p.panOn ? 0.16f : 0.08f));
-    for (float y = 0; y < H; y += 6) gg.fillRect (std::round (W * 0.5f), y, 1.0f, 3.0f);
+    if (! (p.panOn && p.panFromMic))   // else the centre goes with the microphone: paintMic
+        for (float y = 0; y < H; y += 6) gg.fillRect (std::round (W * 0.5f), y, 1.0f, 3.0f);
     gg.setColour (line.withAlpha (0.45f));
-    if (p.panOn)
+    if (p.panOn && p.panFromMic) {}
+    else if (p.panOn)
     {
         gg.drawText ("L", Rectangle<float> (4, H - 14, 20, 11), Justification::bottomLeft);
         gg.drawText ("R", Rectangle<float> (W - 24, H - 14, 20, 11), Justification::bottomRight);
@@ -276,6 +278,14 @@ void FieldComponent::paintMic (Graphics& g)
     const float rad = model.param ("range") * u;
     g.setColour (col.withAlpha (0.30f));
     g.drawEllipse (c.x - rad, c.y - rad, 2 * rad, 2 * rad, 1.0f);
+    if (model.guidesVisible && model.flag ("panOn") && model.flag ("panFromMic"))
+    {
+        // the centre of the pan, and its sides, go with the microphone
+        for (float y = c.y - rad; y < c.y + rad; y += 6) g.fillRect (std::round (c.x), y, 1.0f, 3.0f);
+        g.setFont (mono (9.0f));
+        g.drawText ("L", Rectangle<float> (c.x - rad + 4, c.y - 6, 12, 11), Justification::centredLeft);
+        g.drawText ("R", Rectangle<float> (c.x + rad - 16, c.y - 6, 12, 11), Justification::centredRight);
+    }
     if (model.micCarried) return;   // the pointer is the cross while it is carried (original)
     // the cross: four arms and a centre dot (original: 15 x 15 px)
     const float half = std::max (6.0f, MIC_UNITS * 0.5f * u), gap = half * 0.3f, w = std::max (1.0f, u * 1.2f);
@@ -612,7 +622,7 @@ String FieldComponent::getTooltip()
       << "sound: " << model.sampleNameOf (*b) << "\n"
       << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (*b)) : String ("off")) << "\n"
       << "volume: " << (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : String ("out of the circle")) << "\n"
-      << "pan: " << (p.panOn ? formatPan (b->x * 2.0f - 1.0f) : String ("off"));
+      << "pan: " << (p.panOn ? formatPan (StockEngine::panFor (b->x, b->y, model.micPosition().x, model.micPosition().y, p)) : String ("off"));
     return t;
 }
 

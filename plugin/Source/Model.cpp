@@ -198,6 +198,7 @@ Params Model::engineParams() const
     p.scale = clampScale ((int) std::lround (param ("scale")));
     p.pitchOn = flag ("pitchOn");
     p.panOn = flag ("panOn");
+    p.panFromMic = flag ("panFromMic");
     p.play = flag ("play");
     p.autoMove = flag ("autoMove");
     return p;
@@ -801,6 +802,7 @@ var Model::toSessionJson() const
     settings->setProperty ("scale", kScales[clampScale ((int) std::lround (param ("scale")))].id);
     settings->setProperty ("pitchOn", flag ("pitchOn"));
     settings->setProperty ("panOn", flag ("panOn"));
+    settings->setProperty ("panFromMic", flag ("panFromMic"));
     settings->setProperty ("limiter", flag ("limiter"));
     settings->setProperty ("background", colourToHex (background));
     settings->setProperty ("guides", guidesVisible);
@@ -994,6 +996,7 @@ void Model::applySettingsJson (const var& g, bool withImage)
     setParam ("scale", (float) scale);
     setParam ("pitchOn", g["pitchOn"].isVoid() || (bool) g["pitchOn"] ? 1.0f : 0.0f);
     setParam ("panOn", g["panOn"].isVoid() || (bool) g["panOn"] ? 1.0f : 0.0f);
+    setParam ("panFromMic", (bool) g["panFromMic"] ? 1.0f : 0.0f);   // older sessions and presets: off
     setParam ("limiter", g["limiter"].isVoid() || (bool) g["limiter"] ? 1.0f : 0.0f);   // older sessions: on
     applyLook (g, withImage);
 }

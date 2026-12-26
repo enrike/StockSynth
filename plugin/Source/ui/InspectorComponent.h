@@ -177,7 +177,7 @@ private:
     juce::Slider pitchRange { juce::Slider::TwoValueHorizontal, juce::Slider::NoTextBox };
     Txt gridLbl;
     juce::ComboBox gridBox, scaleBox;
-    ToggleRow pitchRow { juce::Colour (0xff059669) }, panRow { juce::Colour (0xff059669) };
+    ToggleRow pitchRow { juce::Colour (0xff059669) }, panRow { juce::Colour (0xff059669) }, micPanRow { juce::Colour (0xff059669) };
 
     // SAMPLING
     ixi::ui::Badge recBadge;

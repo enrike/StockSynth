@@ -12,6 +12,7 @@
     "scale": "minpenta",
     "pitchOn": true,
     "panOn": true,
+    "panFromMic": false,
     "limiter": true,
     "background": "#f7f3ea",
     "guides": true,

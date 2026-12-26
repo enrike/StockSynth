@@ -232,6 +232,9 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     pitchRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("pitchOn", on ? 1.0f : 0.0f); syncParams(); };
     initRow (panRow, "Pan (P)", "On: left / right on the field = stereo pan. Off: every box in the centre");
     panRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("panOn", on ? 1.0f : 0.0f); syncParams(); };
+    initRow (micPanRow, "Pan from microphone", "On: the pan is the side of the microphone where the box is, so it changes as the microphone moves. "
+                                               "Off: the pan is the place of the box on the field");
+    micPanRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("panFromMic", on ? 1.0f : 0.0f); syncParams(); };
 
     // ---------------- SAMPLING (from Lauki)
     add ({ &samplingFold, &recBadge, &recMeter });
@@ -492,6 +495,8 @@ void InspectorContent::syncParams()
     scaleBox.setEnabled (g == (int) PitchGrid::Scale);
     pitchRow.seg.setState (model.flag ("pitchOn"));
     panRow.seg.setState (model.flag ("panOn"));
+    micPanRow.seg.setState (model.flag ("panFromMic"));
+    for (Component* c : std::initializer_list<Component*> { &micPanRow.name, &micPanRow.seg }) { c->setEnabled (model.flag ("panOn")); c->setAlpha (c->isEnabled() ? 1.0f : 0.45f); }
     limiterRow.seg.setState (model.flag ("limiter"));
 }
 
@@ -686,6 +691,8 @@ void InspectorContent::resized()
     row (pitchRow);
     separators.push_back ({ (int) cards.size(), y });
     row (panRow);
+    separators.push_back ({ (int) cards.size(), y });
+    row (micPanRow);
     y += cardPad - 4;
     cards.push_back ({ x0, top, cw, y - top });
     y += cardGap;

@@ -30,6 +30,7 @@ StockSynthProcessor::StockSynthProcessor()
     pScale = apvts.getRawParameterValue ("scale");
     pPitchOn = apvts.getRawParameterValue ("pitchOn");
     pPanOn = apvts.getRawParameterValue ("panOn");
+    pPanFromMic = apvts.getRawParameterValue ("panFromMic");
     pLimiter = apvts.getRawParameterValue ("limiter");
     writerThread.startThread();
     if (auto* mm = MessageManager::getInstanceWithoutCreating(); mm != nullptr && mm->isThisTheMessageThread())
@@ -84,6 +85,7 @@ void StockSynthProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& 
     p.scale = stocksynth::clampScale ((int) std::lround (pScale->load (std::memory_order_relaxed)));
     p.pitchOn = pPitchOn->load (std::memory_order_relaxed) >= 0.5f;
     p.panOn = pPanOn->load (std::memory_order_relaxed) >= 0.5f;
+    p.panFromMic = pPanFromMic->load (std::memory_order_relaxed) >= 0.5f;
     p.play = pPlay->load (std::memory_order_relaxed) >= 0.5f;
     p.range = pRange->load (std::memory_order_relaxed);
     p.mode = (stocksynth::Mode) juce::jlimit (0, stocksynth::kNumModes - 1, (int) std::lround (pMode->load (std::memory_order_relaxed)));

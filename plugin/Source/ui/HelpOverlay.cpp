@@ -35,6 +35,7 @@ SOUND
 - Mode, for every box (keys 1, 2): Stutter restarts the sample 15 times a second (a buzz of its first moments); Loop loops the whole sample without a gap. Sessions made with the old Gap loop (a short gap between loops) still sound the same: neither button is lit then.
 - The pitch follows a box while you move it (Pitch Range and Grid are in SETTINGS). Pitch (X) off: every sample plays as it is.
 - Pan (P) off: every box in the centre.
+- Pan from microphone: off, the pan is the place of the box on the field (left to right). On, it is where the microphone hears it: a box on its right sounds on the right, and one straight above or below it, in the centre. The sounds turn around you as the microphone moves; with Auto move, by themselves.
 
 SAMPLING
 - Records a sound into the library. Source: Input 1, Input 2, Input 1+2 (stereo), StockSynth output (after the master Vol) or Input + StockSynth output. Inputs 1 and 2 make mono samples, the rest stereo.

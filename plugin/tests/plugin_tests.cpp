@@ -290,6 +290,31 @@ struct Runner : private Timer
                 editor->keyPressed (KeyPress ('p', {}, 'p'));
                 check (! m.flag ("panOn"), "P: pan off");
                 editor->keyPressed (KeyPress ('p', {}, 'p'));
+                {
+                    // ---- the pan from the microphone: off at first, in the session, and off in one that does not say it
+                    check (! m.flag ("panFromMic"), "Pan from microphone: off at first");
+                    const auto older = m.toSessionJson();
+                    older["settings"].getDynamicObject()->removeProperty ("panFromMic");
+                    m.setParam ("panFromMic", 1.0f);
+                    const auto with = m.toSessionJson();
+                    const bool guides = m.guidesVisible;
+                    m.guidesVisible = true;
+                    m.setMic (0.42f, 0.55f);
+                    m.notifySettings();
+                    editor->getInspector().content.syncParams();
+                    render (4, *proc);
+                    field.repaint();
+                    snapshot ("pan_from_mic@2x.png", 2.0f);
+                    m.guidesVisible = guides;
+                    m.centreMic();
+                    m.applySessionJson (older, {});
+                    check (! m.flag ("panFromMic"), "a session without it: off");
+                    m.applySessionJson (with, {});
+                    check (m.flag ("panFromMic"), "it comes back with the session");
+                    m.setParam ("panFromMic", 0.0f);
+                    m.setPlaying (true);
+                    m.notifySettings();
+                }
                 editor->keyPressed (KeyPress ('x', {}, 'x'));
                 check (! m.flag ("pitchOn"), "X: pitch off");
                 editor->keyPressed (KeyPress ('x', {}, 'x'));

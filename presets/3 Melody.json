@@ -12,6 +12,7 @@
     "scale": "hirajoshi",
     "pitchOn": true,
     "panOn": true,
+    "panFromMic": false,
     "limiter": true,
     "background": "#ffffff",
     "guides": true,

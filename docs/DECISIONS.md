@@ -169,6 +169,14 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - A fixed default Gain only fits one distance. Raising the recording by what its boxes lose at that moment kept it within ~1 dB (measured, not built);
   offered to the owner, who left it as it is. The Gain slider is there to do it by hand.
 
+## Pan from the microphone (2026-12-26, a trial: branch `pan-from-mic`)
+
+- The owner's idea of an ambisonics mode, first step; optional, as they asked: `panFromMic` parameter, off by default, the last in the list, in the session and in the
+  plugin state; without it in an old one: off. So nothing made before sounds different.
+- The pan is the sine of the angle at which the microphone hears the box: dx / sqrt (distance^2 + h^2). In stereo, in front and behind are the same. h, 0.2 of Range, is
+  as if it listened from a little above the field: a box that passes under it goes from one side to the other with no jump.
+- With the guides on, the centre line and L / R go with the microphone. Pan off (P) still puts every box in the centre.
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

@@ -66,6 +66,16 @@ double StockEngine::pitchFor (float y, const Params& p) noexcept
     return quantisePitch (p.pitchGrid, p.scale, st, lo, hi);
 }
 
+float StockEngine::panFor (float x, float y, float micX, float micY, const Params& p) noexcept
+{
+    if (! p.panOn) return 0.0f;
+    if (! p.panFromMic) return clamp1 (x * 2.0f - 1.0f);
+    // the sine of the angle at which it is heard: straight ahead (or behind) = centre, at one side = hard left / right
+    const float dx = (x - micX) * FIELD_H * clampAspect (p.aspect), d = distance (micX, micY, x, y, p.aspect);
+    const float h = MIC_HEIGHT * std::clamp (std::isfinite (p.range) ? p.range : DEFAULT_RANGE, MIN_RANGE, MAX_RANGE);
+    return clamp1 (dx / std::sqrt (d * d + h * h));
+}
+
 float StockEngine::distance (float x0, float y0, float x1, float y1, float aspect) noexcept
 {
     const float dx = (x1 - x0) * FIELD_H * clampAspect (aspect), dy = (y1 - y0) * FIELD_H;
@@ -243,7 +253,7 @@ void StockEngine::control (const Params& p) noexcept
         if (d != nullptr)
         {
             v.rateT = std::exp2 (pitchFor (by, p) / 12.0) * d->sr / sr;
-            panMatrix (p.panOn ? clamp1 (bx * 2.0f - 1.0f) : 0.0f, d->stereo, v.mT);
+            panMatrix (panFor (bx, by, micX, micY, p), d->stereo, v.mT);
         }
 
         const bool want = p.play && d != nullptr && inside && ! muted;
