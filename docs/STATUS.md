@@ -93,7 +93,9 @@ For StockSynth (the owner confirmed it; "spindrum" was a slip). To think about a
 - Pitch and pan lock: do them as in Lauki; copy from there and add it to the guide (through the guide session).
 - Remove the Select all and Select none buttons.
 - Gap loop makes no sense.
-- On opening, it connects to the laptop's sound card instead of the USB one: the only app where this happens.
+- ~~On opening, it connects to the laptop's sound card instead of the USB one~~: solved (26 Dec) by choosing the USB one in Options >
+  Audio/MIDI Settings; it stays. The code is the same in every app: with JACK / PipeWire, `preferJack` saves the first card of the list at the
+  first start as if the user had chosen it. Not changed; whether to propose it for the guide is for the owner.
 
 ## How to build and test here
 
