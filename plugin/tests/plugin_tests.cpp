@@ -3,6 +3,7 @@
 // Usage: stocksynth_plugin_tests [screenshot_folder]
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <JuceHeader.h>
+#include <thread>
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
@@ -41,10 +42,28 @@ static MouseEvent mouseAt (Component& c, Point<float> p, ModifierKeys mods = {})
 struct Runner : private Timer
 {
     File dir, shots, musicBox, tone, sessFile;
-    std::unique_ptr<StockSynthProcessor> proc, proc2, proc3;
+    std::unique_ptr<StockSynthProcessor> proc, proc2, proc3, proc4;
     File longFile;
     size_t libBefore = 0;
-    std::unique_ptr<StockSynthEditor> editor;
+    std::unique_ptr<StockSynthEditor> editor, editor4;
+    std::thread hostThread, audioThread;
+    std::atomic<int> hostRounds { 0 };
+    std::atomic<bool> audioStop { false };
+    int hostTicks = 0;
+    // a host thread asking proc4 for its state while this one, busy, applies another
+    struct Asker : Model::Listener
+    {
+        std::function<float()> ask;
+        float got = 0;
+        void sessionsChanged() override { if (got <= 0.0f) got = ask(); }
+    } asker;
+    static float rangeIn (const MemoryBlock& mb)
+    {
+        auto xml = AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+        const auto root = xml != nullptr ? ValueTree::fromXml (*xml) : ValueTree();
+        return (float) root.getChildWithName ("PARAMS").getChildWithProperty ("id", "range")["value"];
+    }
+    float fromHost() { MemoryBlock mb; std::thread ([&] { proc4->getStateInformation (mb); }).join(); return rangeIn (mb); }
     AudioBuffer<float> buf { 2, 512 };
     MidiBuffer midi;
     int step = 0, waited = 0;
@@ -272,9 +291,9 @@ struct Runner : private Timer
                         m.setParam ("scale", (float) i);
                         MemoryBlock mb;
                         proc->getStateInformation (mb);
-                        StockSynthProcessor other;
-                        other.setStateInformation (mb.getData(), (int) mb.getSize());
-                        back = back && other.model.engineParams().scale == i;
+                        auto other = std::make_unique<StockSynthProcessor>();
+                        other->setStateInformation (mb.getData(), (int) mb.getSize());
+                        back = back && other->model.engineParams().scale == i;
                     }
                     check (back, "every scale comes back with the plugin state");
                     m.setParam ("scale", 12.0f);
@@ -728,7 +747,128 @@ struct Runner : private Timer
                 for (int k = 0; k < 200; ++k) { b2.clear(); proc2->processBlock (b2, midi); for (int i = 0; i < 256; ++i) sum += std::abs (b2.getSample (0, i)); }
                 check (sum > 1.0, "state: the restored boxes play");
                 proc2.reset();
+                step = 70; return;
+            }
+            // ---- the state from a host thread (TimedMessageLock.h)
+            case 70:
+            {
+                proc4 = std::make_unique<StockSynthProcessor>();
+                proc4->prepareToPlay (48000, 512);
+                auto& m4 = proc4->model;
+                std::thread ([&] { proc4->setStateInformation (state.getData(), (int) state.getSize()); }).join();   // this thread is busy: it waits
+                check (std::abs (m4.param ("range") - 200.0f) > 1.0f && std::abs (fromHost() - 200.0f) < 0.01f,
+                       "state from a host thread, not applied yet: getState already gives it");
+                // a host that asks while it is being applied
+                asker.ask = [this] { return fromHost(); };
+                m4.addListener (&asker);
+                step = 700; return;
+            }
+            case 700:
+            {
+                if (! waitFor (asker.got > 0, "the state is applied")) return;
+                auto& m4 = proc4->model;
+                const float during = asker.got;
+                m4.removeListener (&asker);
+                check (std::abs (during - 200.0f) < 0.01f, "and while it is being applied (range " + String (during) + ")");
+                check (std::abs (m4.param ("range") - 200.0f) < 0.01f && std::abs (fromHost() - 200.0f) < 0.01f, "applied: the same");
+                m4.setParam ("range", 90.0f);
+                Thread::sleep (1);
+                MemoryBlock now;
+                proc4->getStateInformation (now);
+                check (std::abs (rangeIn (now) - 90.0f) < 0.01f, "after that, getState gives the changes made since");
+                // set / get many times from a thread, the sound on another, the editor on this one
+                editor4.reset (static_cast<StockSynthEditor*> (proc4->createEditor()));
+                editor4->setSize (1000, 700);
+                editor4->addToDesktop (0);
+                editor4->setVisible (true);
+                hostRounds = 0;
+                audioStop = false;
+                hostThread = std::thread ([this]
+                {
+                    for (int i = 0; i < 300; ++i)
+                    {
+                        MemoryBlock mb;
+                        if (i % 3 == 0) proc4->setStateInformation (state.getData(), (int) state.getSize());
+                        else proc4->getStateInformation (mb);
+                        ++hostRounds;
+                    }
+                });
+                audioThread = std::thread ([this]
+                {
+                    AudioBuffer<float> b (2, 512);
+                    MidiBuffer noMidi;
+                    while (! audioStop) { b.clear(); proc4->processBlock (b, noMidi); Thread::sleep (2); }
+                });
+                step = 71; return;
+            }
+            case 71:
+            {
+                if (hostRounds < 300 && ++hostTicks < 3000) return;
+                check (hostRounds == 300, "300 states set and read from a host thread with the editor open (" + String (hostTicks * 20) + " ms)");
+                hostThread.join();
+                audioStop = true;
+                audioThread.join();
+                editor4.reset();
+                proc4.reset();
                 ++step; return;
+            }
+            // ---- the limiter at the output (ixi guide §6)
+            case 72:
+            {
+                const auto before = m.toSessionJson();
+                const int id = m.library[0]->id;
+                m.setPlaying (true);
+                m.setParam ("masterVolume", 6.0f);
+                m.centreMic();
+                for (auto& b : m.boxes) { b.sampleId = id; b.mute = false; m.boxChanged (b); }
+                std::vector<std::pair<int, Point<float>>> to;
+                for (int i = 0; i < NUM_BOXES; ++i) to.push_back ({ i, { 0.5f, 0.5f } });
+                m.moveBoxes (to);
+                auto peakOf = [&] { float pk = 0; for (int k = 0; k < 60; ++k) { render (1, *proc); pk = std::max (pk, buf.getMagnitude (0, 512)); } return pk; };
+                check (m.flag ("limiter") && proc->getLatencySamples() == ixi::Limiter::latency (48000), "the limiter is on by default, 3 ms late");
+                m.setParam ("limiter", 0.0f);
+                peakOf();
+                const float off = peakOf();
+                check (off > 1.5f && proc->getLatencySamples() == ixi::Limiter::latency (48000), "off: 16 boxes together go over 0 dBFS (" + String (off, 2) + ")");
+                check (! (bool) m.toSessionJson()["settings"]["limiter"], "the session says off");
+                MemoryBlock offState;
+                proc->getStateInformation (offState);
+                m.setParam ("limiter", 1.0f);
+                peakOf();
+                float l = 0, r = 0;
+                m.takePeaks (l, r);
+                File out;
+                String err;
+                proc->startRecording (out, err);
+                const float on = peakOf();
+                proc->stopRecording();
+                m.takePeaks (l, r);
+                check (on <= 1.0001f && on > 0.5f, "on: the output stays at 0 dBFS (" + String (on, 4) + ")");
+                check (std::abs (std::max (l, r) - on) < 1e-6f, "the meters show what comes out");
+                {
+                    std::unique_ptr<AudioFormatReader> rd (WavAudioFormat().createReaderFor (out.createInputStream().release(), true));
+                    AudioBuffer<float> w (2, 60 * 512);
+                    const bool read = rd != nullptr && rd->read (&w, 0, w.getNumSamples(), 0, true, true);
+                    check (read && std::abs (w.getMagnitude (0, w.getNumSamples()) - on) < 1e-3f, "Rec WAV records after the limiter");
+                }
+                // off comes back with the state; a state or a session from before it: on
+                proc->setStateInformation (offState.getData(), (int) offState.getSize());
+                check (! m.flag ("limiter"), "off comes back with the plugin state");
+                {
+                    auto root = ValueTree::fromXml (*AudioProcessor::getXmlFromBinary (offState.getData(), (int) offState.getSize()));
+                    auto ps = root.getChildWithName ("PARAMS");
+                    ps.removeChild (ps.getChildWithProperty ("id", "limiter"), nullptr);
+                    MemoryBlock old;
+                    AudioProcessor::copyXmlToBinary (*root.createXml(), old);
+                    proc->setStateInformation (old.getData(), (int) old.getSize());
+                    check (m.flag ("limiter"), "a state from before the limiter: on");
+                }
+                m.setParam ("limiter", 0.0f);
+                auto oldSession = JSON::parse (JSON::toString (before));
+                oldSession["settings"].getDynamicObject()->removeProperty ("limiter");
+                m.applySessionJson (oldSession, {});
+                check (m.flag ("limiter"), "a session from before the limiter: on");
+                step = 8; return;
             }
             case 8:
             {
@@ -833,6 +973,46 @@ struct Runner : private Timer
                     r.process (x.data(), x.data(), 256);
                     check (true, "SampleRecorder::process before prepare returns");
                 }
+                {
+                    // stopping in the block in which it starts by itself: it stays stopped (ixi guide §6, SYNC row 29)
+                    SampleRecorder r;
+                    r.prepare (48000, 256);
+                    r.source = (int) RecSource::Output;
+                    r.thresholdDb = -20.0f;
+                    std::atomic<bool> done { false };
+                    std::atomic<int> blocks { 0 };
+                    std::thread audio ([&]
+                    {
+                        std::vector<float> x (256, 0.5f);
+                        while (! done) { r.process (x.data(), x.data(), 256); ++blocks; }
+                    });
+                    int stuck = 0;
+                    Random rnd (1);
+                    const File f = dir.getChildFile ("race.wav");
+                    for (int i = 0; i < 1500; ++i)
+                    {
+                        String e;
+                        r.start (f, e);
+                        for (int k = rnd.nextInt (400); --k >= 0;) std::atomic_signal_fence (std::memory_order_seq_cst);
+                        r.stop();
+                        const int b0 = blocks;
+                        while (blocks < b0 + 2) Thread::yield();
+                        stuck += r.getState() != SampleRecorder::State::Idle ? 1 : 0;
+                    }
+                    done = true;
+                    audio.join();
+                    check (stuck == 0, "SAMPLING stopped while it starts by itself: stays stopped (" + String (stuck) + " of 1500)");
+                }
+                // R held: once
+                m.recorder.thresholdDb = 0.0f;
+                editor->keyStateChanged (false);
+                editor->keyPressed (KeyPress ('r', {}, 'r'));
+                editor->keyPressed (KeyPress ('r', {}, 'r'));
+                check (m.isRecorderActive(), "R held down starts sampling once");
+                editor->keyStateChanged (false);
+                editor->keyPressed (KeyPress ('r', {}, 'r'));
+                check (! m.isRecorderActive(), "R again stops it");
+                m.recorder.thresholdDb = kRecThresholdOff;
                 // mono output with a stereo input: channel 0 gets the downmix
                 proc3 = std::make_unique<StockSynthProcessor>();
                 AudioProcessor::BusesLayout lay;

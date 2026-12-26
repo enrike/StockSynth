@@ -728,6 +728,7 @@ var Model::toSessionJson() const
     settings->setProperty ("scale", kScales[clampScale ((int) std::lround (param ("scale")))].id);
     settings->setProperty ("pitchOn", flag ("pitchOn"));
     settings->setProperty ("panOn", flag ("panOn"));
+    settings->setProperty ("limiter", flag ("limiter"));
     settings->setProperty ("background", colourToHex (background));
     settings->setProperty ("guides", guidesVisible);
     settings->setProperty ("tooltip", tooltipOn);
@@ -917,6 +918,7 @@ void Model::applySettingsJson (const var& g)
     setParam ("scale", (float) scale);
     setParam ("pitchOn", g["pitchOn"].isVoid() || (bool) g["pitchOn"] ? 1.0f : 0.0f);
     setParam ("panOn", g["panOn"].isVoid() || (bool) g["panOn"] ? 1.0f : 0.0f);
+    setParam ("limiter", g["limiter"].isVoid() || (bool) g["limiter"] ? 1.0f : 0.0f);   // older sessions: on
     applyLook (g);
 }
 

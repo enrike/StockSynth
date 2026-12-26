@@ -190,6 +190,7 @@ public:
 private:
     Txt bgLbl;
     Btn bgBtn { {}, Btn::normal(), 10.0f }, guidesBtn { "Show Guides (G)", Btn::normal(), 11.0f };
+    ToggleRow limiterRow { juce::Colour (0xff059669) };   // it is about the sound, as Pitch and Pan
     ToggleRow infoRow { juce::Colour (0xff2563eb) };
 
     std::vector<juce::Rectangle<int>> cards;

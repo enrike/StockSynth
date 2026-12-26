@@ -30,6 +30,7 @@ StockSynthProcessor::StockSynthProcessor()
     pScale = apvts.getRawParameterValue ("scale");
     pPitchOn = apvts.getRawParameterValue ("pitchOn");
     pPanOn = apvts.getRawParameterValue ("panOn");
+    pLimiter = apvts.getRawParameterValue ("limiter");
     writerThread.startThread();
     if (auto* mm = MessageManager::getInstanceWithoutCreating(); mm != nullptr && mm->isThisTheMessageThread())
         refreshStateCache();
@@ -52,6 +53,8 @@ void StockSynthProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     currentSampleRate = sampleRate;
     monoScratch.setSize (2, std::max (1, samplesPerBlock) * 2, false, true, false);
     engine.prepare (sampleRate);
+    limiter.prepare (sampleRate);
+    setLatencySamples (ixi::Limiter::latency (sampleRate));   // the same with the limiter off
     model.recorder.prepare (sampleRate, samplesPerBlock);
 }
 
@@ -100,6 +103,9 @@ void StockSynthProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& 
         engine.process (sL, sR, n, p);
         for (int i = 0; i < n; ++i) L[i] = 0.5f * (sL[i] + sR[i]);
     }
+    limiter.on.store (pLimiter->load (std::memory_order_relaxed) >= 0.5f, std::memory_order_relaxed);
+    limiter.process (L, R, n);   // after Vol, before the meters, SAMPLING and Rec WAV
+    engine.meter (L, R, n);
     model.recorder.process (L, R, n);
 
     if (recording.load (std::memory_order_relaxed))
@@ -174,7 +180,14 @@ void StockSynthProcessor::readState (const void* data, int sizeInBytes)
     auto root = ValueTree::fromXml (*xml);
     if (! root.hasType ("STOCKSYNTHSTATE")) return;
     auto params = root.getChildWithName (apvts.state.getType());
-    if (params.isValid()) apvts.replaceState (params);
+    if (params.isValid())
+    {
+        // a parameter newer than the state takes its default (JUCE leaves it as it was)
+        for (const auto& d : stocksynth::PARAMS)
+            if (! params.getChildWithProperty ("id", d.id).isValid())
+                if (auto* p = apvts.getParameter (d.id)) p->setValueNotifyingHost (p->getDefaultValue());
+        apvts.replaceState (params);
+    }
     auto m = root.getChildWithName ("MODEL");
     if (m.isValid()) model.fromValueTree (m);
 }
@@ -208,24 +221,38 @@ void StockSynthProcessor::setStateInformation (const void* data, int sizeInBytes
     const auto mm = ixi::TimedMessageLock::ifNeeded();
     if (mm == nullptr || mm->isLocked())
     {
-        { const ScopedLock sl (stateCacheLock); hasPendingState = false; pendingState.reset(); }
+        uint32 mine;
+        { const ScopedLock sl (stateCacheLock); mine = ++stateCounter; }
         readState (data, sizeInBytes);
         refreshStateCache();
+        forgetPendingState (mine);
         return;
     }
-    { const ScopedLock sl (stateCacheLock); pendingState.replaceAll (data, (size_t) sizeInBytes); hasPendingState = true; }
+    { const ScopedLock sl (stateCacheLock); ++stateCounter; pendingState.replaceAll (data, (size_t) sizeInBytes); hasPendingState = true; }
     triggerAsyncUpdate();
 }
 
 void StockSynthProcessor::handleAsyncUpdate()
 {
     MemoryBlock mb;
+    uint32 mine = 0;
+    bool pending = false;
     {
         const ScopedLock sl (stateCacheLock);
-        if (hasPendingState) { mb = std::move (pendingState); pendingState.reset(); hasPendingState = false; }
+        pending = hasPendingState;
+        if (pending) { mb = pendingState; mine = stateCounter; }   // a copy: until the cache is new, getState needs it
     }
-    if (mb.getSize() > 0) readState (mb.getData(), (int) mb.getSize());
-    refreshStateCache();
+    if (pending) readState (mb.getData(), (int) mb.getSize());
+    refreshStateCache();                                           // also asked for by a constructor off the message thread
+    if (pending) forgetPendingState (mine);
+}
+
+void StockSynthProcessor::forgetPendingState (uint32 applied)      // only after refreshStateCache()
+{
+    const ScopedLock sl (stateCacheLock);
+    if (applied != stateCounter) return;                           // another state came meanwhile, with its own async update
+    hasPendingState = false;
+    pendingState.reset();
 }
 
 AudioProcessorEditor* StockSynthProcessor::createEditor() { return new StockSynthEditor (*this); }

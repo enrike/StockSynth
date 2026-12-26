@@ -116,7 +116,7 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
   larger than the biggest display). Not found: the colour alone, a toast, the link kept. Sessions saved with
   `data` still open and keep it.
 
-## In line with the guide 6ab1131 (2026-12-26)
+## In line with the guide 820db02 (2026-12-26)
 
 - **Scales**: the seven new ones are at the end, so sessions and states keep theirs. Host automation of Scale recorded in a DAW
   before this points elsewhere: a choice parameter is automated as a fraction of its list (the same in every ixi app).
@@ -126,6 +126,9 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - **Esc never stops the sound** (guide §3; changes "Esc puts a carried microphone down and stops"). Order: a drag, a carried
   microphone, the help, a text box, full screen, the selection.
 - **Background image**: the guide's `BackImage.h`; the picture inside old sessions is read on the loader thread too.
+- **Limiter** (guide §6; StockSynth is the first app with it): `limiter` parameter, on by default, the last in the list, in the session
+  and the plugin state; without it in an old one: on. After the mono downmix, before the meters, SAMPLING and Rec WAV. 3 ms of latency.
+- **Plugin state**: a parameter that a state does not have yet takes its default; JUCE leaves it as it was.
 - The local two-thumb slider, mixed toggle, amber badge and `FoldHead` are gone: they are in `IxiUiKit.h`.
 
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)

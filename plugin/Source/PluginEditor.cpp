@@ -153,6 +153,7 @@ bool StockSynthEditor::keyStateChanged (bool)
 {
     if (spaceDown && ! isKeyReallyDown (' ')) spaceDown = false;
     if (vDown && ! isKeyReallyDown ('v')) vDown = false;
+    if (rDown && ! isKeyReallyDown ('r')) rDown = false;
     if (escDown && ! isKeyReallyDown (escapeSym)) escDown = false;
     return false;
 }
@@ -235,7 +236,11 @@ bool StockSynthEditor::keyPressed (const KeyPress& k)
             model.notifyToast (model.tooltipOn ? "Info tooltip on." : "Info tooltip off.");
             return true;
         case 'g': toggleGuides(); return true;
-        case 'r': model.toggleRecorder(); return true;
+        case 'r':
+            if (rDown) return true;   // held down: starts or stops once
+            rDown = true;
+            model.toggleRecorder();
+            return true;
         default: break;
     }
     return false;

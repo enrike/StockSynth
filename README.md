@@ -148,6 +148,7 @@ the first time (see Install).
 * **Sound**: everything runs on the audio thread with short fades (no clicks when a box enters or leaves the
   circle, is muted or changes its sample), instead of the 15 frames a second of the Director movie. Stutter keeps
   the original's 15 restarts a second.
+* A **limiter** at the output (SETTINGS, on by default): many boxes at once do not distort over 0 dBFS; 3 ms of delay.
 * **Pitch** in semitones with an adjustable range and the common pitch Grid; it follows a box while it moves
   (the original changed it only when the box was dropped). Pitch off now plays the sample as it is.
 * **Keys**: Space plays / stops (as Slicer), 1 / 2 / 3 choose the mode, A Auto move, R = Sampling (as the other

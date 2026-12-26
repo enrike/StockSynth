@@ -6,7 +6,7 @@
 - CI on demand (same rule in every ixi app). Push the branch only when the owner wants to try a build: a branch
   push builds the Linux Standalone only (no plugins, tests, pluginval or other platforms; the full tests run here).
   Pushes to `main` and pull requests build nothing. The full build (three platforms, every format, tests,
-  pluginval) runs only for a `v*` tag or when the owner asks for it (manual run: `gh api -X POST
+  pluginval) runs only for a `v*` tag, on the release branch before it, or when the owner asks for it (manual run: `gh api -X POST
   repos/enrike/StockSynth/actions/workflows/build.yml/dispatches -f ref=<branch>`). Cosmetic and minor changes are not
   pushed just to build them: build and test them here, show a screenshot crop, and let them go with the next batch
   worth trying or with the merge. Give the owner the direct artifact link of the run when it finishes.
@@ -33,6 +33,8 @@
 - Pushing a `v*` tag on `main` runs the CI, which builds the three platforms and creates the GitHub Release with
   the packages and generated notes (`.github/workflows/build.yml`, job `release`). This tag build is the release
   check: the Release is created only if every build passes (merging no longer builds `main`).
+- **Before the merge of the release branch, a manual full build of it** (owner, 26 Dec 2026); nobody has to ask for it. Until it passes: no merge, and no
+  "now you can tag". Check that the run was not cancelled by a push.
 - Before tagging, the version in `CMakeLists.txt` (`project(StockSynth VERSION ...)`, what DAWs show) must match the tag;
   change it on a branch and merge it first.
 - Versions (same scheme in every ixi app): `vX.Y.Z`, semantic versioning, v0.x.y until the owner considers the app finished

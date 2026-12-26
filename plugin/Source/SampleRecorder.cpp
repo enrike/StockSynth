@@ -120,7 +120,9 @@ void SampleRecorder::process (const float* outL, const float* outR, int n)
                 }
                 const float* rest[2] = { s0 + startAt, s1 + startAt };
                 write (rest, m - startAt);
-                state.store ((int) State::Recording, std::memory_order_release);
+                // never a plain store: a stop() during this block would be undone (REC with no file behind)
+                int waiting = (int) State::Waiting;
+                state.compare_exchange_strong (waiting, (int) State::Recording, std::memory_order_acq_rel);
             }
         }
     }
@@ -153,7 +155,7 @@ bool SampleRecorder::start (const File& file, String& error)
     if (static_cast<FileOutputStream*> (stream.get())->failedToOpen()) { error = "Cannot write " + file.getFullPathName(); return false; }
     const auto src = (RecSource) jlimit (0, kNumRecSources - 1, source.load());
     const int nch = sourceIsStereo (src) ? 2 : 1;
-    // 32-bit float: StockSynth's output can go above 0 dBFS (master up to +6 dB), nothing is clipped
+    // 32-bit float: StockSynth's output can go above 0 dBFS (limiter off, master up to +6 dB), nothing is clipped
     WavAudioFormat wav;
     auto w = wav.createWriterFor (stream, AudioFormatWriterOptions{}
                                               .withSampleRate (sampleRate.load())

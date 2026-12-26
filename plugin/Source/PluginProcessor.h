@@ -6,6 +6,7 @@
 
 #include "dsp/StockEngine.h"
 #include "Model.h"
+#include "ixi/source/Limiter.h"
 #include "ixi/snippets/TimedMessageLock.h"
 
 class StockSynthProcessor : public juce::AudioProcessor,
@@ -58,6 +59,7 @@ public:
     std::unique_ptr<ixi::TimedMessageLock> destructionLock;
 
     stocksynth::StockEngine engine;
+    ixi::Limiter limiter;                    // at the output (ixi guide §6)
     juce::AudioProcessorValueTreeState apvts;
     stocksynth::Model model { engine, apvts };
 
@@ -68,10 +70,12 @@ private:
     void readState (const void* data, int size);
     void refreshStateCache();
     void handleAsyncUpdate() override;
+    void forgetPendingState (juce::uint32 applied);
     void timerCallback() override { refreshStateCache(); }
     juce::CriticalSection stateCacheLock;
     juce::MemoryBlock stateCache, pendingState;
     bool hasPendingState = false;
+    juce::uint32 stateCounter = 0;           // one more with every setState, also under stateCacheLock
 
     std::atomic<float>* pPlay = nullptr;
     std::atomic<float>* pMaster = nullptr;
@@ -84,6 +88,7 @@ private:
     std::atomic<float>* pScale = nullptr;
     std::atomic<float>* pPitchOn = nullptr;
     std::atomic<float>* pPanOn = nullptr;
+    std::atomic<float>* pLimiter = nullptr;
 
     double currentSampleRate = 44100.0;
     juce::AudioBuffer<float> monoScratch;

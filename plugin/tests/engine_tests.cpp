@@ -80,6 +80,7 @@ struct Rig
         {
             const int n = std::min (block, frames - done);
             e->process (l.data(), r.data(), n, p);
+            e->meter (l.data(), r.data(), n);
             L.insert (L.end(), l.begin(), l.begin() + n);
             R.insert (R.end(), r.begin(), r.begin() + n);
             done += n;

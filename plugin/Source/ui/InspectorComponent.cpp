@@ -270,6 +270,8 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
                        "Crop: it keeps its proportions and fills the field");
     fitSeg.onChange = [this] (int i) { if (! updating) model.setImageCrop (i == 1); };
     add ({ &imageLbl, &imageBtn, &imageClearBtn, &amountLbl, &amountSlider, &amountVal, &fitLbl, &fitSeg });
+    initRow (limiterRow, "Limiter", "On: when the output goes over 0 dB it is turned down for a moment, so it does not distort. Under 0 dB it changes nothing");
+    limiterRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("limiter", on ? 1.0f : 0.0f); syncParams(); };
     initRow (infoRow, "Info tooltip (F)", "Hovering a box shows its sound, pitch, volume and pan");
     infoRow.seg.onChange = [this] (bool on) { if (! updating) { model.tooltipOn = on; model.notifySettings(); } };
     add ({ &sessionRow });
@@ -321,7 +323,7 @@ void InspectorContent::applyFolds()
         c->setVisible (sampling);
     sessionRow.setVisible (sessions);
     for (auto* c : std::initializer_list<Component*> { &pitchLbl, &pitchVal, &pitchRange, &pitchScale, &gridLbl, &gridBox, &scaleBox,
-                                                       &bgLbl, &bgBtn, &guidesBtn, &infoRow.name, &infoRow.seg, &resetBtn,
+                                                       &bgLbl, &bgBtn, &guidesBtn, &limiterRow.name, &limiterRow.seg, &infoRow.name, &infoRow.seg, &resetBtn,
                                                        &imageLbl, &imageBtn })
         c->setVisible (settings);
     showImageRows();
@@ -441,6 +443,7 @@ void InspectorContent::syncParams()
     scaleBox.setEnabled (g == (int) PitchGrid::Scale);
     pitchRow.seg.setState (model.flag ("pitchOn"));
     panRow.seg.setState (model.flag ("panOn"));
+    limiterRow.seg.setState (model.flag ("limiter"));
 }
 
 void InspectorContent::mouseDoubleClick (const MouseEvent& e)
@@ -733,6 +736,7 @@ void InspectorContent::resized()
             labelled (fitLbl, fitSeg, nullptr, 60, 0, 22);
             y += 2;
         }
+        row (limiterRow);
         row (infoRow);
         sep();
         resetBtn.setBounds (ix + iw - 104, y, 104, 20);

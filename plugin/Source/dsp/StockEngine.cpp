@@ -348,7 +348,6 @@ void StockEngine::process (float* outL, float* outR, int n, const Params& p) noe
 
     const float target = dbToGain (std::clamp (p.masterDb, MIN_DB, MAX_DB));
     if (std::abs (target - mGain) >= 1.0e-6f) masterSettled = false;
-    float pkL = 0, pkR = 0;
     for (int k = 0; k < n; ++k)
     {
         if (frameCounter % CONTROL_N == 0)
@@ -371,12 +370,8 @@ void StockEngine::process (float* outL, float* outR, int n, const Params& p) noe
         }
         l *= mGain; r *= mGain;
         outL[k] = l; outR[k] = r;
-        pkL = std::max (pkL, std::abs (l));
-        pkR = std::max (pkR, std::abs (r));
         ++frameCounter;
     }
-    if (pkL > status.peakL.load (relaxed)) status.peakL.store (pkL, relaxed);
-    if (pkR > status.peakR.load (relaxed)) status.peakR.store (pkR, relaxed);
 
     int sounding = 0, retired = 0;
     for (int b = 0; b < NUM_BOXES; ++b)
@@ -392,6 +387,18 @@ void StockEngine::process (float* outL, float* outR, int n, const Params& p) noe
     status.micX.store (micX, relaxed);
     status.micY.store (micY, relaxed);
     status.frames.store (frameCounter, std::memory_order_release);
+}
+
+void StockEngine::meter (const float* L, const float* R, int n) noexcept
+{
+    float pkL = 0, pkR = 0;
+    for (int k = 0; k < n; ++k)
+    {
+        pkL = std::max (pkL, std::abs (L[k]));
+        pkR = std::max (pkR, std::abs (R != nullptr ? R[k] : L[k]));
+    }
+    if (pkL > status.peakL.load (relaxed)) status.peakL.store (pkL, relaxed);
+    if (pkR > status.peakR.load (relaxed)) status.peakR.store (pkR, relaxed);
 }
 
 } // namespace stocksynth

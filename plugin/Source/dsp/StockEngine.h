@@ -123,7 +123,7 @@ struct Status
     std::atomic<float> micX { 0.5f }, micY { 0.5f };            // where the microphone is (also with Auto move)
     std::array<std::atomic<float>, NUM_BOXES> level {};         // 0..1: the box's gain now (drawing)
     std::atomic<int32_t> sounding { 0 };                        // boxes sounding now (top bar badge)
-    std::atomic<float> peakL { 0.0f }, peakR { 0.0f };          // max since the last read (post-master)
+    std::atomic<float> peakL { 0.0f }, peakR { 0.0f };          // max since the last read (what comes out, see meter())
     std::atomic<int32_t> retiredRefs { 0 };                     // voices still using retired samples
     std::atomic<int64_t> frames { 0 };                          // frames processed since prepare()
     std::array<std::atomic<uint32_t>, NUM_BOXES> starts {};     // +1 each time a box starts from the beginning (tests)
@@ -144,6 +144,8 @@ public:
     // --- audio thread ---
     void prepare (double sampleRate) noexcept;
     void process (float* outL, float* outR, int n, const Params& p) noexcept;
+    /** The L/R meters: call it with what goes out, after the limiter. R = nullptr: mono. */
+    void meter (const float* L, const float* R, int n) noexcept;
     void reset() noexcept;        // every voice silent at once (no fade)
 
     /** Pitch (semitones) of a box at height y (0..1) with these parameters. Shared with the UI. */

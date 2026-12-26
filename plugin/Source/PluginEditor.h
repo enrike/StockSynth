@@ -67,7 +67,7 @@ private:
     juce::File lastSessionDir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
 
     bool inspectorVisible = true, dragging = false, focusedOnce = false, fullScreen = false;
-    bool spaceDown = false, vDown = false, escDown = false;   // held keys: the auto-repeat does not toggle again
+    bool spaceDown = false, vDown = false, rDown = false, escDown = false;   // held keys: the auto-repeat does not toggle again
 
     int escTicks = 0;
 
