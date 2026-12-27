@@ -8,9 +8,11 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
 
 - `main` has everything up to `limiter-reading` ([pull request 7](https://github.com/enrike/StockSynth/pull/7)): the owner tried it, all right; the full build passed on the three
   platforms. No version out of it yet: CMakeLists.txt still says 0.2.1.
-- Branch `next-version-7` (local): the sound inside the app, `music_box` (SYNC row 26, guide §4). The owner has to try it: `HOME=/tmp/stocksynth-new ./StockSynth` opens it as the first time, with their settings untouched.
-  On it too: the Standalone follows the system's sound card until the user chooses one (row 35); tried here in the app with two false cards and a false
-  microphone in PipeWire; the owner has to try it with the real ones.
+- Branch `next-version-7` (on GitHub): the sound inside the app, `music_box` (SYNC row 26), and the system's sound card and microphone on Linux until the user chooses (row 35).
+  The owner tried it: all right, and asked for the merge. Full build of 80698ac on the three platforms: run 52092550265. If it passed and `main` does not have the branch yet,
+  merge it (the only commit after it is this note).
+- Then, when the owner asks: version 0.3.0 (proposed, not confirmed): the number in CMakeLists.txt on a branch, full build, merge, and the owner makes the tag. In the Release
+  notes: the new scales move the automation of `Scale` recorded in a DAW.
 
 ## Where things are (2026-12-14)
 
