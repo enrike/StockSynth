@@ -95,7 +95,7 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
   - **BOXES**: what it acts on (`BOX 3`, `3 BOXES`, or `ALL BOXES`, solid amber, when none or all are selected);
     Sample menu + `Load Sample(s) | delete | delete all`; Mute (mixed: neither side lit) and Lock (PAN | PITCH) in one line.
   - **MICROPHONE**: Range (radius); Auto move on / off; "Centre" (put it back in the middle).
-  - **SOUND**: Mode (Stutter | Loop); Pitch on / off; Pan on / off; Pan from microphone on / off (a trial).
+  - **SOUND**: Mode (Stutter | Loop); Pitch on / off; Pan on / off; Pan from microphone on / off.
   - **SAMPLING** (guide, R), **SESSIONS** (the Session rows), **SETTINGS** (guide order: Pitch Range (min / max,
     default -12 to +12 st) + Grid + Scale; Background (colour swatch, hex in its tooltip) | Hide Guides;
     Limiter on / off; Info tooltip on / off; Image + Amount + Fit (background image, guide §3); reset to default). These three fold (guide §3): a click on the title line; closed, SAMPLING

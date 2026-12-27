@@ -24,6 +24,8 @@ app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
   there; click on empty space to put it down. The boxes inside the circle sound, at full volume in the centre and
   fading to nothing at the edge; a box that enters the circle starts its sample from the beginning. **Range** sets
   the radius; **Auto move** (A) lets the microphone wander by itself along random curves, so the field plays alone.
+  With **Pan from microphone** on (off by default), the pan is the side of the microphone where each box is, instead of its
+  place on the field: the sounds turn around you as the microphone moves.
 - **Play / Stop** (Space) in the top bar: StockSynth starts stopped.
 - **Mode**, for every box: **Stutter** restarts the sample 15 times a second, **Loop** loops it seamlessly
   (keys 1, 2).

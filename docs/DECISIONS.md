@@ -169,7 +169,7 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - A fixed default Gain only fits one distance. Raising the recording by what its boxes lose at that moment kept it within ~1 dB (measured, not built);
   offered to the owner, who left it as it is. The Gain slider is there to do it by hand.
 
-## Pan from the microphone (2026-12-26, a trial: branch `pan-from-mic`)
+## Pan from the microphone (2026-12-26; the owner tried it: it stays, 2026-12-27)
 
 - The owner's idea of an ambisonics mode, first step; optional, as they asked: `panFromMic` parameter, off by default, the last in the list, in the session and in the
   plugin state; without it in an old one: off. So nothing made before sounds different.

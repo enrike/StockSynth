@@ -83,7 +83,7 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   (row 27); SAMPLING's start and `R` held (row 29); full build before the tag (row 31). Release tests, ASan + UBSan and TSan clean (eff6e42).
   `session-presets` (on top of it, local): the four presets, tests pass in the fast build. The owner listens before the merge.
   Next: the notes below, one by one with the owner. To agree with the owner: the sound inside the app (row 26: `music_box`? may it be
-  distributed?), `reverse sound` in the menu (the engine does not play backwards), copying a sound with the right-drag (row 24).
+  distributed?), `reverse sound` in the menu (the engine does not play backwards).
 
 ## Owner's notes of 25 Dec 2026: done
 
@@ -99,12 +99,12 @@ the user had chosen it. Whether to propose changing that for the guide is for th
 - The wheel over a slider was not tried: `plugin_tests` now turns it over the sliders of the panel, and it works with a real mouse.
 - Sampling the output again and again comes back lower: the owner leaves it as it is (DECISIONS.md).
 
-## Ideas of the owner (nothing decided)
+## Ideas of the owner
 
 - An ambisonics mode, "or something like that" (26 Dec 2026). The field is already a listener (the microphone) with sounds around it. Today the pan is the
   box's place on the field, not its direction from the microphone. Steps talked about: the pan heard from the microphone, in stereo; then binaural for headphones;
-  then a first-order output (AmbiX, 4 channels) for a DAW. The first one is a trial, on branch `pan-from-mic` (on `box-lock-playhead`): "Pan from microphone" in
-  SOUND, off at first. The owner has to hear it and say whether it stays.
+  then a first-order output (AmbiX, 4 channels) for a DAW. The first one is done: "Pan from microphone" in SOUND, off at first, on branch
+  `pan-from-mic` (on `box-lock-playhead`). The owner tried it and it stays (27 Dec 2026). The other two: nothing decided.
 
 ## How to build and test here
 
