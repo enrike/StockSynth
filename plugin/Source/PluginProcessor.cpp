@@ -108,6 +108,11 @@ void StockSynthProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& 
         for (int i = 0; i < n; ++i) L[i] = 0.5f * (sL[i] + sR[i]);
     }
     limiter.on.store (pLimiter->load (std::memory_order_relaxed) >= 0.5f, std::memory_order_relaxed);
+    if (limiter.on.load (std::memory_order_relaxed))
+    {
+        const float peak = std::max (buffer.getMagnitude (0, 0, n), R != nullptr ? buffer.getMagnitude (1, 0, n) : 0.0f);
+        if (peak > 1.0f && peak > model.overPeak.load (std::memory_order_relaxed)) model.overPeak.store (peak, std::memory_order_relaxed);
+    }
     limiter.process (L, R, n);   // after Vol, before the meters, SAMPLING and Rec WAV
     engine.meter (L, R, n);
     model.recorder.process (L, R, n);

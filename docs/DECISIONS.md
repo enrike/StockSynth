@@ -177,6 +177,12 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
   as if it listened from a little above the field: a box that passes under it goes from one side to the other with no jump.
 - With the guides on, the centre line and L / R go with the microphone. Pan off (P) still puts every box in the centre.
 
+## How much the limiter turns down (owner, 2026-12-27)
+
+- With the limiter on the meters never go over 0 dB, so the owner could not tell whether it was working. While it is, an amber label next to **Limiter** says how much it takes
+  off, "-9.8 dB": the highest peak of the last second before it. Nothing under 0 dB or with it off. To be proposed for every app.
+- Switched off, it took up to 8 s to give the volume back (the owner noticed). The cause is in the common `Limiter.h`: proposed to the guide session, one line. Our copy waits for it.
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

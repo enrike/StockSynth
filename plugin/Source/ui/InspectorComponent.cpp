@@ -313,6 +313,9 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     fitSeg.onChange = [this] (int i) { if (! updating) model.setImageCrop (i == 1); };
     add ({ &imageLbl, &imageBtn, &imageClearBtn, &amountLbl, &amountSlider, &amountVal, &fitLbl, &fitSeg });
     initRow (limiterRow, "Limiter", "On: when the output goes over 0 dB it is turned down for a moment, so it does not distort. Under 0 dB it changes nothing");
+    addChildComponent (limiterBadge);
+    model.overPeak = 0.0f;                // one from before the window was open says nothing
+    limiterBadge.setTooltip ("The limiter is working: this is how much it turns the output down. Lower Vol, or take boxes away from the microphone, and it goes");
     limiterRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("limiter", on ? 1.0f : 0.0f); syncParams(); };
     initRow (infoRow, "Info tooltip (F)", "Hovering a box shows its sound, pitch, volume and pan");
     infoRow.seg.onChange = [this] (bool on) { if (! updating) { model.tooltipOn = on; model.notifySettings(); } };
@@ -368,6 +371,7 @@ void InspectorContent::applyFolds()
                                                        &bgLbl, &bgBtn, &guidesBtn, &limiterRow.name, &limiterRow.seg, &infoRow.name, &infoRow.seg, &resetBtn,
                                                        &imageLbl, &imageBtn })
         c->setVisible (settings);
+    limiterBadge.setVisible (settings && shownOver > 1.0f);
     showImageRows();
     samplingFold.setOpen (sampling); sessionsFold.setOpen (sessions); settingsFold.setOpen (settings);
     syncFoldBadges();
@@ -529,6 +533,15 @@ void InspectorContent::syncRecorder()
 void InspectorContent::tick()
 {
     const double now = Time::getMillisecondCounterHiRes();
+    // the limiter: how far over 0 dB it is, which is what it takes off; the highest of the last second, so that it can be read
+    const float over = model.overPeak.exchange (0.0f);
+    if (over >= shownOver || now - shownOverAt > 1000.0)
+    {
+        shownOver = over;
+        shownOverAt = now;
+        limiterBadge.setVisible (over > 1.0f && isCardOpen (foldSettings));
+        if (over > 1.0f) limiterBadge.set ("-" + String (std::max (0.1f, Decibels::gainToDecibels (over)), 1) + " dB", Badge::Tone::warn);
+    }
     float l = 0, r = 0;
     model.recorder.takePeaks (l, r);
     recMeter.update (l, r, model.recorder.sourceIsStereo (model.recSource()), model.recThresholdDb(), 1.0 / 15.0);
@@ -794,6 +807,7 @@ void InspectorContent::resized()
             labelled (fitLbl, fitSeg, nullptr, 60, 0, 22);
             y += 2;
         }
+        limiterBadge.setBounds (ix + 50, y + 4, 58, 16);
         row (limiterRow);
         row (infoRow);
         sep();

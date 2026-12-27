@@ -1058,6 +1058,34 @@ struct Runner : private Timer
                 check (on <= 1.0001f && on > 0.5f, "on: the output stays at 0 dBFS (" + String (on, 4) + ")");
                 check (std::abs (std::max (l, r) - on) < 1e-6f, "the meters show what comes out");
                 {
+                    // ---- how much it turns down, next to its name
+                    auto& content = editor->getInspector().content;
+                    auto reading = [&]() -> String
+                    {
+                        content.tick();
+                        for (auto* c : content.getChildren())
+                            if (auto* b = dynamic_cast<ixi::ui::Badge*> (c); b != nullptr && b->isVisible() && b->getTooltip().startsWith ("The limiter is working")) return b->getText();
+                        return {};
+                    };
+                    const String said = reading(), wanted = "-" + String (Decibels::gainToDecibels (off), 1) + " dB";
+                    check (said.isNotEmpty() && std::abs (said.getFloatValue() - wanted.getFloatValue()) < 1.0f, "the panel says how much the limiter takes off: " + said + " (" + wanted + ")");
+                    snapshot ("limiter@2x.png", 2.0f);
+                    m.setParam ("limiter", 0.0f);
+                    peakOf();
+                    Thread::sleep (1050);
+                    check (reading().isEmpty(), "limiter off: nothing next to its name");
+                    m.setParam ("limiter", 1.0f);
+                    const float vol = m.param ("masterVolume");
+                    m.setParam ("masterVolume", -30.0f);
+                    peakOf();                                 // on its way down
+                    reading();
+                    peakOf();
+                    Thread::sleep (1050);
+                    check (reading().isEmpty(), "under 0 dB: nothing either");
+                    m.setParam ("masterVolume", vol);
+                    peakOf();
+                }
+                {
                     std::unique_ptr<AudioFormatReader> rd (WavAudioFormat().createReaderFor (out.createInputStream().release(), true));
                     AudioBuffer<float> w (2, 60 * 512);
                     const bool read = rd != nullptr && rd->read (&w, 0, w.getNumSamples(), 0, true, true);

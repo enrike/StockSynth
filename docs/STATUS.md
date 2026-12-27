@@ -96,6 +96,8 @@ the user had chosen it. Whether to propose changing that for the guide is for th
 
 - All right: presets, box menu, double-click, Esc, R, scales, icons. The limiter pumped a little: `Limiter.h` of guide ecd9ad7 (two speeds of recovery) is on
   `box-lock-playhead`, for the owner to listen to; if it still pumps, tell the guide session with which sounds and Vol.
+- 27 Dec: `pan-from-mic` is on GitHub. The owner could not tell whether the limiter pumps: branch `limiter-reading` (on it, local) shows how much it turns down. Switched off,
+  the volume took seconds to come back: a fix for `Limiter.h` is proposed to the guide session; take the template when it is in its `main`.
 - The wheel over a slider was not tried: `plugin_tests` now turns it over the sliders of the panel, and it works with a real mouse.
 - Sampling the output again and again comes back lower: the owner leaves it as it is (DECISIONS.md).
 

@@ -98,7 +98,7 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
   - **SOUND**: Mode (Stutter | Loop); Pitch on / off; Pan on / off; Pan from microphone on / off.
   - **SAMPLING** (guide, R), **SESSIONS** (the Session rows), **SETTINGS** (guide order: Pitch Range (min / max,
     default -12 to +12 st) + Grid + Scale; Background (colour swatch, hex in its tooltip) | Hide Guides;
-    Limiter on / off; Info tooltip on / off; Image + Amount + Fit (background image, guide §3); reset to default). These three fold (guide §3): a click on the title line; closed, SAMPLING
+    Limiter on / off, with how much it turns down while it works; Info tooltip on / off; Image + Amount + Fit (background image, guide §3); reset to default). These three fold (guide §3): a click on the title line; closed, SAMPLING
     keeps its meter and state, SESSIONS the session's name, SETTINGS the grid or scale. First time SAMPLING and
     SESSIONS closed; then as left (`foldedCards` in the plugin state, not in the session files).
 - **Mouse** (original): click a box = select (Shift adds), drag = move (the group if several are selected); drag on

@@ -139,6 +139,7 @@ public:
         The first time SAMPLING and SESSIONS are closed (ixi guide §3, "Cards that fold"). */
     int foldedCards = 1 | 2;
     bool tooltipOn = true;                   // F: hover info
+    std::atomic<float> overPeak { 0.0f };           // the highest peak over 0 dBFS that has reached the limiter, 0 = none (audio thread; the panel takes it)
     std::atomic<float> aspect { DEFAULT_ASPECT };   // field width / height, set by the editor (read by the audio thread)
 
     const Box* getBox (int index) const { return index >= 0 && index < NUM_BOXES ? &boxes[(size_t) index] : nullptr; }
