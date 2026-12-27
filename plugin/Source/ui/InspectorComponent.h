@@ -174,7 +174,7 @@ private:
     ixi::ui::Heading soundHead { "Sound" };
     Txt modeLbl;
     Txt pitchLbl, pitchVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight }, pitchScale;
-    juce::Slider pitchRange { juce::Slider::TwoValueHorizontal, juce::Slider::NoTextBox };
+    ixi::ui::RangeSlider pitchRange;
     Txt gridLbl;
     juce::ComboBox gridBox, scaleBox;
     ToggleRow pitchRow { juce::Colour (0xff059669) }, panRow { juce::Colour (0xff059669) }, micPanRow { juce::Colour (0xff059669) };
@@ -217,8 +217,9 @@ private:
     Btn bgBtn { {}, Btn::normal(), 10.0f }, guidesBtn { "Show Guides (G)", Btn::normal(), 11.0f };
     ToggleRow limiterRow { juce::Colour (0xff059669) };   // it is about the sound, as Pitch and Pan
     ixi::ui::Badge limiterBadge;       // how much it turns down, while it does
-    float shownOver = 0;
-    double shownOverAt = 0;
+    bool limiterWorks() const { return shownReduction <= -0.1f; }
+    float shownReduction = 0;          // dB, 0 or less
+    double shownReductionAt = 0;
     ToggleRow infoRow { juce::Colour (0xff2563eb) };
 
     std::vector<juce::Rectangle<int>> cards;

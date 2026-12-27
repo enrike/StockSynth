@@ -427,6 +427,41 @@ struct Runner : private Timer
                     check (m.foldedCards == (1 | 2), "back to the first state");
                     check (! JSON::toString (m.toSessionJson()).contains ("folded"), "the folds are not in the session files");
                 }
+                {
+                    // ---- Pitch Range: dragging between the thumbs moves both (ixi guide, SYNC row 34)
+                    auto& content = editor->getInspector().content;
+                    ixi::ui::RangeSlider* rs = nullptr;
+                    for (auto* c : content.getChildren()) if (auto* s = dynamic_cast<ixi::ui::RangeSlider*> (c)) rs = s;
+                    const float lo = m.param ("pitchMin"), hi = m.param ("pitchMax");
+                    m.setParam ("pitchMin", -12.0f);
+                    m.setParam ("pitchMax", 12.0f);
+                    content.syncParams();
+                    auto drag = [&] (float from, float semitones)
+                    {
+                        const float semi = rs->getPositionOfValue (1) - rs->getPositionOfValue (0), y = (float) rs->getHeight() * 0.5f;
+                        const Point<float> a (rs->getPositionOfValue (from), y);
+                        const auto now = Time::getCurrentTime();
+                        auto ev = [&] (float dx) { return MouseEvent (Desktop::getInstance().getMainMouseSource(), a.translated (dx, 0), ModifierKeys::leftButtonModifier, 0.5f, 0, 0, 0, 0,
+                                                                      rs, rs, now, a, now, 1, true); };
+                        rs->mouseDown (ev (0));
+                        for (int i = 1; i <= 10; ++i) rs->mouseDrag (ev (semi * semitones * (float) i / 10.0f));
+                        rs->mouseUp (ev (semi * semitones));
+                    };
+                    auto is = [&] (float a, float b) { return std::abs (m.param ("pitchMin") - a) < 0.01f && std::abs (m.param ("pitchMax") - b) < 0.01f; };
+                    check (rs != nullptr, "Pitch Range is the guide's slider");
+                    if (rs != nullptr)
+                    {
+                        drag (3, 5);
+                        check (is (-7, 17), "dragged between the thumbs: both move, the same width (" + String (m.param ("pitchMin")) + " to " + String (m.param ("pitchMax")) + ")");
+                        drag (3, -80);
+                        check (is (-36, -12), "it stops whole at the end");
+                        drag (-12, 4);
+                        check (std::abs (rs->getMinValue() + 36) < 0.01 && std::abs (rs->getMaxValue() + 8) < 0.01, "a thumb moves alone");   // JUCE tells it later (async)
+                    }
+                    m.setParam ("pitchMin", lo);
+                    m.setParam ("pitchMax", hi);
+                    content.syncParams();
+                }
                 // ---- the panel: icons in the bar, the wheel, and who gets the keyboard (ixi guide §3, §10)
                 {
                     int sliders = 0, wheel = 0, takers = 0, menus = 0;
@@ -1067,20 +1102,29 @@ struct Runner : private Timer
                             if (auto* b = dynamic_cast<ixi::ui::Badge*> (c); b != nullptr && b->isVisible() && b->getTooltip().startsWith ("The limiter is working")) return b->getText();
                         return {};
                     };
-                    const String said = reading(), wanted = "-" + String (Decibels::gainToDecibels (off), 1) + " dB";
+                    const String said = reading(), wanted = String (-Decibels::gainToDecibels (off), 1) + " dB";
                     check (said.isNotEmpty() && std::abs (said.getFloatValue() - wanted.getFloatValue()) < 1.0f, "the panel says how much the limiter takes off: " + said + " (" + wanted + ")");
                     snapshot ("limiter@2x.png", 2.0f);
                     m.setParam ("limiter", 0.0f);
-                    peakOf();
+                    render (300, *proc);                      // ~1 s: it gives the volume back
+                    content.tick();
                     Thread::sleep (1050);
+                    peakOf();
                     check (reading().isEmpty(), "limiter off: nothing next to its name");
                     m.setParam ("limiter", 1.0f);
+                    peakOf();                                 // loud, with the limiter at work
+                    content.tick();
                     const float vol = m.param ("masterVolume");
                     m.setParam ("masterVolume", -30.0f);
-                    peakOf();                                 // on its way down
-                    reading();
-                    peakOf();
+                    peakOf();                                 // the last loud moments
+                    content.tick();
                     Thread::sleep (1050);
+                    render (4, *proc);
+                    const float early = reading().getFloatValue();
+                    render (2500, *proc);                     // ~27 s: it comes back slowly, and the label says so
+                    content.tick();
+                    Thread::sleep (1050);
+                    check (early < -1.0f && early > said.getFloatValue(), "after the loud part it comes back slowly, and it is seen (" + String (early, 1) + " dB)");
                     check (reading().isEmpty(), "under 0 dB: nothing either");
                     m.setParam ("masterVolume", vol);
                     peakOf();

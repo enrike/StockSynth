@@ -128,7 +128,7 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - **Background image**: the guide's `BackImage.h`; the picture inside old sessions is read on the loader thread too.
 - **Limiter** (guide §6; StockSynth is the first app with it): `limiter` parameter, on by default, the last in the list, in the session
   and the plugin state; without it in an old one: on. After the mono downmix, before the meters, SAMPLING and Rec WAV. 3 ms of latency.
-  Guide ecd9ad7: it recovers at two speeds, because the owner heard the first version pump.
+  Guide ecd9ad7: it recovers at two speeds, because the owner heard the first version pump. Listened to again with it: all right (27 Dec).
 - **Plugin state**: a parameter that a state does not have yet takes its default. (JUCE 9.0.6 does so by itself, tried by the guide session; our lines stay, no harm.)
 - **Guide 3bba800** (SYNC rows 32 and 33): when the sample rate changes, SAMPLING and Rec WAV end, what there was is saved, and it is told in red; a state given on the
   message thread is pending too while it is applied; the AU is signed on macOS.
@@ -180,8 +180,12 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 ## How much the limiter turns down (owner, 2026-12-27)
 
 - With the limiter on the meters never go over 0 dB, so the owner could not tell whether it was working. While it is, an amber label next to **Limiter** says how much it takes
-  off, "-9.8 dB": the highest peak of the last second before it. Nothing under 0 dB or with it off. To be proposed for every app.
-- Switched off, it took up to 8 s to give the volume back (the owner noticed). The cause is in the common `Limiter.h`: proposed to the guide session, one line. Our copy waits for it.
+  off, "-9.8 dB", the most of the last second. In the guide since b979edd (§6), for every app: `takeReductionDb()`, what it really turns down, so the slow recovery is seen too.
+- Switched off, it took up to 8 s to give the volume back (the owner noticed): fixed in the common `Limiter.h`, about half a second now.
+
+## Pitch Range moves whole (guide b979edd, SYNC row 34; owner's idea, 2026-12-27)
+
+- Dragging between the two thumbs moves both, with the width unchanged: `ixi::ui::RangeSlider`.
 
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
