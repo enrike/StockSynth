@@ -1,16 +1,14 @@
 # Status (handoff between Claude sessions)
 
-Guide: 60355c8 (ixi-juce-guide `main`).
+Guide: b525031 (ixi-juce-guide `main`).
 
 Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md and docs/ORIGINAL.md.
 
 ## Now (2026-12-27)
 
-- `main` (ff38da3) has everything up to `next-version-7` ([pull request 8](https://github.com/enrike/StockSynth/pull/8)): the owner tried it, all right; the full build
-  passed on the three platforms (run 52092550265).
-- Branch `release-0.3.0`: the number in CMakeLists.txt, 0.3.0, and this note. To do, in this order: the owner says "sube"; push and full build (manual run); merge when the
-  owner says so; then the owner makes the tag `v0.3.0` on `main`.
-- In the Release notes, by hand (the generated ones do not say it): the new scales move the automation of `Scale` recorded in a DAW.
+- v0.3.0 released (tag on `main`, cc160f7, [pull request 9](https://github.com/enrike/StockSynth/pull/9)): the three packages and the notes, with the warning about the
+  automation of `Scale`, are in the Release.
+- Branch `next-version-8` (local, on `main`): only this note. Nothing else started; the next work is for the owner to choose (see "Ideas of the owner").
 
 ## Where things are (2026-12-14)
 
@@ -130,4 +128,3 @@ A fresh session needs `apt install` of the JUCE Linux packages (README) plus `li
 ## Pending
 
 - v0.1.0's Release notes are empty: the owner adds the macOS (unsigned) text of guide §8 on the web.
-- The owner tries `next-version`; merge and a next release (version bump in CMakeLists.txt first) when asked.
