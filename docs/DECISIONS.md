@@ -55,6 +55,8 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - **A loaded sample with no box selected** goes to every box that has no sample (the original started with every
   box playing the first sound); with boxes selected, to the selected boxes (decision 8 / ORIGINAL.md §6.6). The
   toast says which. Confirmed by the owner.
+  **Changed in Dec 2026** (ixi guide §3, "What the item cards act on", owner): with none selected, a loaded, recorded
+  or menu-picked sample goes to every box, replacing the samples they had.
 - **Box colours**: the original's `colorTable` (1 × 480 px) sampled every 24 px and interpolated, stretched over
   the whole height of the field (fixes §6.3).
 - **Opacity** of a sounding box: 17 % + 1.5 × its gain (so a box well inside the circle is opaque, as the
@@ -70,6 +72,120 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - Long files: refused over 30 minutes (as Slicer), instead of v0.1.0's silent cut at 10 minutes at 192 kHz.
 - Not applied: host gestures left open by a cancelled drag (§10): StockSynth opens and closes each gesture in the
   same call (`Model::setParam`), so no drag keeps one open.
+
+## Full screen (2026-12-24)
+
+- As the guide (§3). Esc order in full screen: close Help, put a carried microphone down, leave full screen; the
+  sound is never stopped there. The window side is the guide's `FullScreen.h/.cpp` (Slicer, guide #38): JUCE's kiosk
+  mode alone only resized the window on Linux (a first version here missed it: the check had no desktop panel).
+
+## What the BOXES card acts on (2026-12-24)
+
+- As the guide (§3): the selected boxes, or every box when none (or all) is selected; badge `BOX n` / `n BOXES` /
+  `ALL BOXES` (solid amber badge; the card stays white, guide #37). Mute shows neither side when mixed (`MixedToggle`, a subclass of the
+  template's `SegmentedToggle`: note for the guide, a mixed state could join `IxiUiKit.h`). The Sample menu shows
+  no sample when the boxes have different ones. delete / delete all are library actions and do not change.
+
+## Cards that fold (2026-12-24)
+
+- As the guide (§3 "Cards that fold", §5): SETTINGS & SESSIONS becomes SESSIONS + SETTINGS; SAMPLING, SESSIONS and
+  SETTINGS fold. Notes for the guide: `templates/session/SessionRow.h` still draws `reset to default` in row 2;
+  StockSynth's copy adds `setResetShown (false)` and SETTINGS has its own button. A fold helper (title line with the
+  triangle, `FoldHead` in `InspectorComponent.h`) could join `IxiUiKit.h`.
+
+## Background image (2026-12-24)
+
+- As the guide (§3, SETTINGS 4; owner's request relayed by the Circles session, confirmed): Image / Amount / Fit,
+  PNG or JPG dropped on the window, a reduced copy (data URL) in `settings.image` of the session, drawn into the
+  field's cached guides layer, removed by reset to default and new session. The plugin state keeps each image once
+  (`MODEL.images`, by id; the sessions in it lose `data`), done in `Model::toValueTree / fromValueTree` because
+  `templates/session/SessionStore.h` writes every session whole: note for the guide. The cached layer has the
+  field's size in logical pixels (as the guides were), not the display scale.
+
+## SAMPLING Gain and sliders pixel by pixel (2026-12-24, guide 83406f6)
+
+- Gain per source as the guide (§6), plugin state (`recGain_<source>`), ramped over a block. Every default is 0 dB:
+  StockSynth's own loss is 0 dB (a box in the microphone's centre plays at gain 1, master 0 dB, the centre pan
+  leaves a stereo sample as it is). A mono sample loses 3 dB at the centre pan, but an Output recording is stereo,
+  so sampling the output again and again keeps its level.
+- Sliders pixel by pixel (§3): Start at and Amount are continuous (shown in whole dB / %), Gain 0.1 dB as the
+  guide; Range keeps steps of 1 (60..254 over ~210 px), Pitch Range whole semitones (natural step). Gain and Start
+  at are the only sliders in a row: 1 px apart.
+- Background image linked, not copied (guide §3, row 14): `settings.image: { path, name, amount, fit }` in the
+  session and the plugin state, found with `SessionStore::resolveFile`, loaded and scaled on the loader thread (no
+  larger than the biggest display). Not found: the colour alone, a toast, the link kept. Sessions saved with
+  `data` still open and keep it.
+
+## In line with the guide 820db02 (2026-12-26)
+
+- **Scales**: the seven new ones are at the end, so sessions and states keep theirs. Host automation of Scale recorded in a DAW
+  before this points elsewhere: a choice parameter is automated as a fraction of its list (the same in every ixi app).
+- **Right button = the box's menu** (guide §3): mute / unmute, import sound…, sound ▸, stop / play. Mute: double-click. Changes
+  decision 12 and the original. Not there yet: `reverse sound` (the engine does not play backwards: a new feature, to agree with
+  the owner).
+- **Esc never stops the sound** (guide §3; changes "Esc puts a carried microphone down and stops"). Order: a drag, a carried
+  microphone, the help, a text box, full screen, the selection.
+- **Background image**: the guide's `BackImage.h`; the picture inside old sessions is read on the loader thread too.
+- **Limiter** (guide §6; StockSynth is the first app with it): `limiter` parameter, on by default, the last in the list, in the session
+  and the plugin state; without it in an old one: on. After the mono downmix, before the meters, SAMPLING and Rec WAV. 3 ms of latency.
+  Guide ecd9ad7: it recovers at two speeds, because the owner heard the first version pump. Listened to again with it: all right (27 Dec).
+- **Plugin state**: a parameter that a state does not have yet takes its default. (JUCE 9.0.6 does so by itself, tried by the guide session; our lines stay, no harm.)
+- **Guide 3bba800** (SYNC rows 32 and 33): when the sample rate changes, SAMPLING and Rec WAV end, what there was is saved, and it is told in red; a state given on the
+  message thread is pending too while it is applied; the AU is signed on macOS.
+- **Values that are not numbers** (a host can send NaN; one of the guide's tests found it): one in Vol left the app silent until it was opened again. Now Vol, Range and Pitch Range
+  take their default while it lasts. A sound with values of 1e30 does not leave it silent either.
+- The local two-thumb slider, mixed toggle, amber badge and `FoldHead` are gone: they are in `IxiUiKit.h`.
+
+## Presets (2026-12-26, branch `session-presets`)
+
+- Guide §5: `presets/1 Calm.json`, `2 Rhythm`, `3 Melody`, `4 Extreme`, written by `scripts/make-presets.py`, inside the binary (`addPreset`).
+  A session without the `samples` key keeps each box's sound (also one still missing) and the user's image; a box without any takes the
+  current sound. The sessions the app saves always have the key, so they behave as before.
+- Nothing loaded: silent, and the toast says so; the first sound goes to every box without one, also with some selected (`soundForSilentBoxes`).
+- What they are: 1, seven low boxes far apart in the minor pentatonic (nine muted, to be woken up), the microphone wandering. 2, loops 2, 3,
+  4, 5 and 6 times the lowest pitch (harmonic grid) round a still microphone; the ones at the sides wait for it. 3, sixteen notes of Hirajoshi
+  and a small circle wandering. 4, Stutter over six octaves with the widest circle, wandering. None uses Gap loop (the owner doubts it).
+- Level: Vol of each is set so that a sound at full scale in every box, all in phase, stays under 0 dBFS wherever the microphone goes, without the limiter.
+- Stutter only plays the first 66 ms, so 4 is quiet with a sound that starts slowly.
+
+## The owner's notes on the panel and the boxes (2026-12-26, branch `box-lock-playhead`)
+
+- **Playhead** in every sounding box, red as Lauki, from left to right. In Stutter it hardly moves: only the first 66 ms play.
+- **The text under Mode is gone** (it was also cut off); it is in the Mode tooltip and in Help.
+- **Lock PAN | PITCH** as Lauki (its `MultiToggle`), in one line with Mute (guide §3), also in the box menu. A locked box does not
+  hold back a dragged group at the edges of the field. A preset or a new session puts the boxes in place whatever their locks, and leaves them off.
+- **Copying a sound** by dragging with the right button (guide §3, SYNC row 24; the owner missed it). Only "copy sound": a box has nothing else that
+  "copy all" would take (it leaves out place, mute and locks), so Shift changes nothing. No `copy sound to` in the menu: the field shows no number on the boxes.
+- **Select all / Select none are gone**: Ctrl/Cmd + A and a click on empty space (or Esc) stay.
+- **Gap loop is not offered any more** (panel, keys: 1 Stutter, 2 Loop; changes decisions 5 and 12). The engine keeps it, and so does the
+  host's `mode` parameter: taking it out of the list would move Loop in the automation of existing projects. A session with it sounds
+  the same and is saved the same; the panel then lights neither mode.
+
+## Sampling the output again and again (2026-12-26): stays as it is
+
+- Difference from the guide (§6, SAMPLING, Gain: four times in a row within 1 dB), the owner's choice. The recording goes to a box that plays it at the
+  gain of its distance to the microphone, so it comes back lower. Measured with one box: 0 dB each time at the microphone, ~5 in its first place with Range 180,
+  ~8 with Range 128. The limiter takes nothing off there. With every box at once it goes up until the limiter holds it.
+- A fixed default Gain only fits one distance. Raising the recording by what its boxes lose at that moment kept it within ~1 dB (measured, not built);
+  offered to the owner, who left it as it is. The Gain slider is there to do it by hand.
+
+## Pan from the microphone (2026-12-26; the owner tried it: it stays, 2026-12-27)
+
+- The owner's idea of an ambisonics mode, first step; optional, as they asked: `panFromMic` parameter, off by default, the last in the list, in the session and in the
+  plugin state; without it in an old one: off. So nothing made before sounds different.
+- The pan is the sine of the angle at which the microphone hears the box: dx / sqrt (distance^2 + h^2). In stereo, in front and behind are the same. h, 0.2 of Range, is
+  as if it listened from a little above the field: a box that passes under it goes from one side to the other with no jump.
+- With the guides on, the centre line and L / R go with the microphone. Pan off (P) still puts every box in the centre.
+
+## How much the limiter turns down (owner, 2026-12-27)
+
+- With the limiter on the meters never go over 0 dB, so the owner could not tell whether it was working. While it is, an amber label next to **Limiter** says how much it takes
+  off, "-9.8 dB", the most of the last second. In the guide since b979edd (§6), for every app: `takeReductionDb()`, what it really turns down, so the slow recovery is seen too.
+- Switched off, it took up to 8 s to give the volume back (the owner noticed): fixed in the common `Limiter.h`, about half a second now.
+
+## Pitch Range moves whole (guide b979edd, SYNC row 34; owner's idea, 2026-12-27)
+
+- Dragging between the two thumbs moves both, with the width unchanged: `ixi::ui::RangeSlider`.
 
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 

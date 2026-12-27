@@ -50,6 +50,9 @@ void SampleRecorder::process (const float* outL, const float* outR, int n)
     const auto src = (RecSource) (st == (int) State::Idle ? source.load (std::memory_order_relaxed)
                                                            : recSource.load (std::memory_order_relaxed));
     const bool stereo = st == (int) State::Idle ? sourceIsStereo (src) : recChannels.load() == 2;
+    const float targetGain = Decibels::decibelsToGain (jlimit (kMinGainDb, kMaxGainDb,
+                                                         gainDb[(size_t) jlimit (0, kNumRecSources - 1, (int) src)].load (std::memory_order_relaxed)));
+    const float gainStep = (targetGain - curGain) / (float) n;
     const float* in0 = inScratch.getReadPointer (0);
     const float* in1 = inScratch.getReadPointer (numIn >= 2 ? 1 : 0);
 
@@ -74,6 +77,8 @@ void SampleRecorder::process (const float* outL, const float* outR, int n)
                 case RecSource::Output:          l = outL[k]; r = outR[k]; break;
                 case RecSource::InputPlusOutput: l = a + outL[k]; r = b + outR[k]; break;
             }
+            curGain += gainStep;
+            l *= curGain; r *= curGain;
             s0[i] = l; s1[i] = r;
             p0 = std::max (p0, std::abs (l));
             p1 = std::max (p1, std::abs (r));
@@ -115,15 +120,19 @@ void SampleRecorder::process (const float* outL, const float* outR, int n)
                 }
                 const float* rest[2] = { s0 + startAt, s1 + startAt };
                 write (rest, m - startAt);
-                state.store ((int) State::Recording, std::memory_order_release);
+                // never a plain store: a stop() during this block would be undone (REC with no file behind)
+                int waiting = (int) State::Waiting;
+                state.compare_exchange_strong (waiting, (int) State::Recording, std::memory_order_acq_rel);
             }
         }
     }
+    curGain = targetGain;   // exactly, after the ramp
 }
 
 void SampleRecorder::write (const float* const* chans, int n)
 {
     if (n <= 0 || full.load (std::memory_order_relaxed)) return;
+    if (! exactlyEqual (fileRate.load (std::memory_order_relaxed), sampleRate.load (std::memory_order_relaxed))) return;   // it would play at another pitch
     const SpinLock::ScopedTryLockType lock (writerLock);
     if (! lock.isLocked() || writer == nullptr) return;
     // stop exactly at the limit
@@ -145,12 +154,13 @@ bool SampleRecorder::start (const File& file, String& error)
     if (! file.getParentDirectory().createDirectory()) { error = "Cannot create " + file.getParentDirectory().getFullPathName(); return false; }
     std::unique_ptr<OutputStream> stream = std::make_unique<FileOutputStream> (file);
     if (static_cast<FileOutputStream*> (stream.get())->failedToOpen()) { error = "Cannot write " + file.getFullPathName(); return false; }
+    const double rate = sampleRate.load();
     const auto src = (RecSource) jlimit (0, kNumRecSources - 1, source.load());
     const int nch = sourceIsStereo (src) ? 2 : 1;
-    // 32-bit float: StockSynth's output can go above 0 dBFS (master up to +6 dB), nothing is clipped
+    // 32-bit float: StockSynth's output can go above 0 dBFS (limiter off, master up to +6 dB), nothing is clipped
     WavAudioFormat wav;
     auto w = wav.createWriterFor (stream, AudioFormatWriterOptions{}
-                                              .withSampleRate (sampleRate.load())
+                                              .withSampleRate (rate)
                                               .withNumChannels (nch)
                                               .withBitsPerSample (32)
                                               .withSampleFormat (AudioFormatWriterOptions::SampleFormat::floatingPoint));
@@ -161,6 +171,7 @@ bool SampleRecorder::start (const File& file, String& error)
         writer = std::move (tw);
     }
     currentFile = file;
+    fileRate = rate;
     framesWritten = 0;
     full = false;
     recSource = (int) src;

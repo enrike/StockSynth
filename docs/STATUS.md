@@ -1,5 +1,7 @@
 # Status (handoff between Claude sessions)
 
+Guide: b979edd (ixi-juce-guide `main`; missing: SYNC.md row 26 a sound inside).
+
 Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md and docs/ORIGINAL.md.
 
 ## Where things are (2026-12-14)
@@ -52,6 +54,60 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   prepare). `scripts/asan-build.sh` (guide template) added. ASan + UBSan (`scripts/asan-build.sh`) and TSan
   (`scripts/tsan-build.sh . build-tsan stocksynth_plugin_tests_artefacts/RelWithDebInfo/stocksynth_plugin_tests`):
   all tests pass, 0 reports.
+
+- v0.2.1 released. Branch `next-version-6`: full screen (Circles session, shared rule, ixi guide §3, owner's OK):
+  "Full Screen" button after Hide Panel (hidden when the bar has no room), V and F11; only the field; a toast on
+  entering; "Exit Full Screen" at the top right while the pointer is within 60 px of the top; Esc first puts a
+  carried microphone down, then leaves, never stops the sound there; not saved. Standalone:
+  the guide's `templates/standalone/FullScreen.*` (from Slicer: _NET_WM_STATE_FULLSCREEN on Linux, then JUCE's kiosk
+  mode; the window leaves full screen before it is closed), `MaximiseButton.h` and `StandaloneApp.cpp` updated; V held
+  does not toggle again. `scripts/full-screen-check.sh` passes with openbox and KWin (fake panel hidden in full
+  screen, sizes back, the saved position the normal one); not tried on macOS, Windows or several displays. Plugin: the
+  field fills the editor. Tests in `plugin_tests`.
+
+- Also on `next-version-6`: what the BOXES card acts on (Circles session, ixi guide §3, owner's OK): the selected
+  boxes or every box (`ALL BOXES`, amber badge, the card stays white); mixed Mute; a sample with none selected goes to every box (the owner
+  changed the old "boxes without a sample" rule).
+
+- Also on `next-version-6`: cards that fold (Circles session, guide §3 / §5, owner's OK): SESSIONS and SETTINGS
+  are two cards; SAMPLING, SESSIONS, SETTINGS fold (first time the first two closed), kept in the plugin state;
+  `reset to default` is the last row of SETTINGS.
+
+- Also on `next-version-6`: background image (guide §3, owner's OK): SETTINGS Image / Amount / Fit, dropped PNG /
+  JPG, linked in the sessions like the samples (old sessions with a copy still open). Tests in `plugin_tests`.
+
+- **Where it stands (26 Dec 2026):** `next-version-6` (not merged) is in line with guide 820db02 and pushed (eff6e42) for the owner to try: seven more
+  scales; red errors; icon-only Panel / Full Screen; the wheel only scrolls; `BackImage.h`; `FoldHead`, mixed toggle and amber badge from
+  `IxiUiKit.h`; the panel gives the keyboard to no menu; Esc never stops the sound; right button = the box's menu, double-click = mute;
+  limiter at the output (row 30, StockSynth is the first: how it sounds is to be told to the guide session); plugin state from host threads
+  (row 27); SAMPLING's start and `R` held (row 29); full build before the tag (row 31). Release tests, ASan + UBSan and TSan clean (eff6e42).
+  `session-presets` (on top of it, local): the four presets, tests pass in the fast build. The owner listens before the merge.
+  Next: the notes below, one by one with the owner. To agree with the owner: the sound inside the app (row 26: `music_box`? may it be
+  distributed?), `reverse sound` in the menu (the engine does not play backwards).
+
+## Owner's notes of 25 Dec 2026: done
+
+Playhead, text under Mode, Lock, Select all / none and Gap loop, and copying a sound with a right-button drag: on branch `box-lock-playhead` (on `session-presets`), see DECISIONS.md. The
+owner is trying it (the playhead: seen in Loop, it hardly moves in Stutter). The sound card (it opened the laptop's one, not the USB one): solved by choosing the USB one in Options > Audio/MIDI Settings, it
+stays. The code is the same in every app: with JACK / PipeWire, `preferJack` saves the first card of the list at the first start as if
+the user had chosen it. Whether to propose changing that for the guide is for the owner.
+
+## The owner tried part 1 (26 Dec 2026, told by the guide session)
+
+- All right: presets, box menu, double-click, Esc, R, scales, icons. The limiter pumped a little: `Limiter.h` of guide ecd9ad7 (two speeds of recovery) is on
+  `box-lock-playhead`, for the owner to listen to; if it still pumps, tell the guide session with which sounds and Vol.
+- 27 Dec: `pan-from-mic` is on GitHub. The owner could not tell whether the limiter pumps: branch `limiter-reading` (on it, local) shows how much it turns down, with the guide's
+  `Limiter.h` (b979edd), which also gives the volume back at once when it is switched off. On it too: Pitch Range moves whole by dragging between its thumbs (row 34).
+  The owner listened to the limiter with the label: all right.
+- The wheel over a slider was not tried: `plugin_tests` now turns it over the sliders of the panel, and it works with a real mouse.
+- Sampling the output again and again comes back lower: the owner leaves it as it is (DECISIONS.md).
+
+## Ideas of the owner
+
+- An ambisonics mode, "or something like that" (26 Dec 2026). The field is already a listener (the microphone) with sounds around it. Today the pan is the
+  box's place on the field, not its direction from the microphone. Steps talked about: the pan heard from the microphone, in stereo; then binaural for headphones;
+  then a first-order output (AmbiX, 4 channels) for a DAW. The first one is done: "Pan from microphone" in SOUND, off at first, on branch
+  `pan-from-mic` (on `box-lock-playhead`). The owner tried it and it stays (27 Dec 2026). The other two: nothing decided.
 
 ## How to build and test here
 

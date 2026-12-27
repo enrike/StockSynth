@@ -10,6 +10,7 @@
 
 #include "dsp/StockEngine.h"
 #include "SampleRecorder.h"
+#include "ixi/look/BackImage.h"
 #include "ixi/session/SessionStore.h"
 
 namespace stocksynth
@@ -37,6 +38,8 @@ inline constexpr ParamDef PARAMS[] = {
     { "pitchOn",      "Pitch",           0.0f,   1.0f,   1.0f,   1.0f, "",    ParamDef::Bool },
     { "panOn",        "Pan",             0.0f,   1.0f,   1.0f,   1.0f, "",    ParamDef::Bool },
     { "autoMove",     "Auto Move",       0.0f,   1.0f,   0.0f,   1.0f, "",    ParamDef::Bool },
+    { "limiter",      "Limiter",         0.0f,   1.0f,   1.0f,   1.0f, "",    ParamDef::Bool },
+    { "panFromMic",   "Pan From Microphone", 0.0f, 1.0f, 0.0f,   1.0f, "",    ParamDef::Bool },
 };
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
@@ -67,6 +70,8 @@ struct Box
     int sampleId = 0;                   // 0 = none
     std::optional<SampleRef> pending;   // sample of a session not loaded yet
     bool mute = false;
+    bool lockPan = false, lockPitch = false;   // it does not move sideways / up and down
+    bool locked() const { return lockPan && lockPitch; }
 };
 
 struct SampleItem
@@ -95,7 +100,7 @@ public:
         virtual void settingsChanged() {}
         virtual void sessionsChanged() {}
         virtual void recorderChanged() {}
-        virtual void toast (const juce::String&) {}
+        virtual void toast (const juce::String&, bool /*isError*/) {}
     };
     void addListener (Listener* l) { listeners.add (l); }
     void removeListener (Listener* l) { listeners.remove (l); }
@@ -107,10 +112,37 @@ public:
     int currentSampleId = 0;                 // the Sample menu: new samples go to the selected boxes
     std::vector<std::unique_ptr<SampleItem>> library;
     juce::Colour background = DEFAULT_BACKGROUND;
+
+    /** The user's picture behind the field (ixi guide §3, "Background image"): a score, a graphic score, a map, a
+        photo... Only seen, never part of the sound. Sessions link it like the samples ({ path, name, amount, fit });
+        `data` is only kept for sessions saved with a copy inside (before Dec 2026). */
+    struct BackgroundImage
+    {
+        juce::String path, name, data, id;
+        float amount = ixi::BackImage::kDefaultAmount;   // mixed with the background colour
+        bool crop = false;      // Fit: Stretch (default) | Crop
+        juce::Image image;      // loaded off the message thread, no larger than the screen needs
+        float brightness = 1.0f, cover = 1.0f;   // of the image: for the ink of the guides and the microphone
+        bool isValid() const { return image.isValid(); }
+        bool hasLink() const { return name.isNotEmpty() || path.isNotEmpty() || data.isNotEmpty(); }   // shown in the row
+    };
+    BackgroundImage bgImage;
+    /** A PNG or JPG file becomes the background image, loaded in the background; if it cannot be read, a toast and the
+        image there was stays. */
+    void loadBackgroundImage (const juce::File&);
+    void clearBackgroundImage();
+    void setImageAmount (float a);
+    void setImageCrop (bool c);
+    bool isImageLoading() const { return imageLoads > 0; }
     bool guidesVisible = false;
+    /** Folded panel cards (1 SAMPLING, 2 SESSIONS, 4 SETTINGS): plugin state only, not in the session files.
+        The first time SAMPLING and SESSIONS are closed (ixi guide §3, "Cards that fold"). */
+    int foldedCards = 1 | 2;
     bool tooltipOn = true;                   // F: hover info
+    std::function<float()> takeLimiterDb;           // how much the limiter has turned down since the last call, 0 or less (set by the processor; only the panel asks)
     std::atomic<float> aspect { DEFAULT_ASPECT };   // field width / height, set by the editor (read by the audio thread)
 
+    const Box* getBox (int index) const { return index >= 0 && index < NUM_BOXES ? &boxes[(size_t) index] : nullptr; }
     Box* getBox (int index) { return index >= 0 && index < NUM_BOXES ? &boxes[(size_t) index] : nullptr; }
     SampleItem* getSample (int id);
     const SampleItem* getSample (int id) const;
@@ -133,10 +165,20 @@ public:
     void selectAll();
     void clearSelection();
     void bringToFront (int index);
-    void moveBoxes (const std::vector<std::pair<int, juce::Point<float>>>& positions);   // index -> new x, y
+    void moveBoxes (const std::vector<std::pair<int, juce::Point<float>>>& positions);   // index -> new x, y (not on a locked axis)
     void nudgeSelected (float dx, float dy);       // normalised
+    bool hasSound (const Box& b) const { return getSample (b.sampleId) != nullptr || b.pending.has_value(); }   // also one not found yet
+    /** The boxes that get `from`'s sound when it is dropped on `to` (ixi guide §3): every selected one but `from` if `to` is selected, else `to`. */
+    std::vector<int> soundTargets (int from, int to) const;
+    /** Copies it to them and says so in a toast. Returns how many got it. */
+    int copySound (int from, int to);
+    /** Lock the pan (or the pitch) of the target boxes: neither dragging nor the arrows move them that way. */
+    void setLockSelected (bool pan, bool on);
+    /** What the BOXES card acts on (ixi guide §3): the selected boxes, or every box when none is selected. */
+    std::vector<int> targetBoxes() const;
+    bool actsOnAll() const { return selected.empty() || (int) selected.size() == NUM_BOXES; }
     void setMuteSelected (bool on);
-    void toggleMute (int index);                   // right click
+    void toggleMute (int index);                   // double-click on the field
     void setSampleForSelection (int sampleId);     // the Sample menu
     void boxChanged (const Box& b);                // writes the engine table
     void pushAll();
@@ -156,6 +198,7 @@ public:
     void togglePlay() { setPlaying (! isPlaying()); }
 
     // ---- engine read-back (UI) ----
+    float phaseOf (int index) const { return engine.status.phase[(size_t) index].load (std::memory_order_relaxed); }   // -1 = nowhere
     float levelOf (int index) const { return engine.status.level[(size_t) index].load (std::memory_order_relaxed); }
     int sounding() const { return engine.status.sounding.load (std::memory_order_relaxed); }
     void takePeaks (float& l, float& r);
@@ -172,10 +215,14 @@ public:
     void setRecSource (RecSource s);
     float recThresholdDb() const { return recorder.thresholdDb.load(); }
     void setRecThresholdDb (float db);
+    float recGainDb() const { return recorder.gainDb[(size_t) recSource()].load(); }   // of the current source
+    void setRecGainDb (float db);
     bool isRecorderActive() const { return recorder.getState() != SampleRecorder::State::Idle; }
     void toggleRecorder();
     void startRecorder();
     void stopRecorder();
+    /** Ends a recording made at another sample rate than the present one, and tells it in red. True if there was one. */
+    bool stopRecorderIfRateChanged();
     juce::File recordingsDir;                      // empty = Music/StockSynth/recordings (tests use another)
     juce::File recordingsFolder() const;
     juce::File nextRecordingFile() const;
@@ -184,7 +231,7 @@ public:
     ixi::SessionStore store { "StockSynth" };
     juce::var toSessionJson() const;
     bool applySessionJson (const juce::var& data, const juce::File& sessionFile);
-    juce::String selectSession (int index);        // applies a stored session; returns the toast message
+    juce::String selectSession (int index);        // applies a stored session; returns the toast message (an error: store.messageIsError)
     juce::String lastSessionNote;
     juce::String currentSampleName() const;
     void newSession();
@@ -198,7 +245,8 @@ public:
     void notifySettings()  { listeners.call ([] (Listener& l) { l.settingsChanged(); }); }
     void notifySessions()  { listeners.call ([] (Listener& l) { l.sessionsChanged(); }); }
     void notifyRecorder()  { listeners.call ([] (Listener& l) { l.recorderChanged(); }); }
-    void notifyToast (const juce::String& s) { listeners.call ([&s] (Listener& l) { l.toast (s); }); }
+    /** isError: something could not be done or found (a red toast, ixi guide §3). */
+    void notifyToast (const juce::String& s, bool isError = false) { listeners.call ([&s, isError] (Listener& l) { l.toast (s, isError); }); }
 
     juce::AudioFormatManager formats;
 
@@ -206,14 +254,27 @@ private:
     void timerCallback() override;
     void resetBoxes();                             // the grid, no samples, no mute
     enum class LoadKind { Restore, User, Recording };
+    bool recordingCut = false;                    // the recording being loaded ended because the sample rate changed
     void loadFilesAsync (juce::Array<juce::File> files, LoadKind kind, juce::String activePath = {});
     void onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, const juce::String& activePath,
                         bool someRefused = false);
     SampleItem* findSample (const SampleRef& ref);
     int relinkPending();
     void retire (std::unique_ptr<SampleItem> item);
-    void applySettingsJson (const juce::var& settings);
-    void applyLook (const juce::var& settings);
+    void applySettingsJson (const juce::var& settings, bool withImage);
+    void applyLook (const juce::var& settings, bool withImage);
+    int soundForSilentBoxes();                     // after a preset with nothing loaded: its boxes take the current sound
+    void applyImage (const juce::var& image, const juce::File& sessionFile);
+    /** Reads a picture on the loader thread; `done` on the message thread, unless another image came meanwhile. */
+    void readImage (std::function<ixi::BackImage::Picture()> read, std::function<void (ixi::BackImage::Picture)> done);
+    void setImage (const ixi::BackImage::Picture&);
+    juce::String missingImage;                     // name of the last session's image, if it was not found
+    bool lastSessionMisses = false;
+    bool lastSessionSilent = false;                // it came without samples (a preset) and there is none loaded yet
+    int imageGeneration = 0, imageLoads = 0;
+    juce::File lookSessionFile;
+    std::shared_ptr<int> lifeToken = std::make_shared<int> (0);   // async image loads check it
+    juce::var imageJson() const;
 
     StockEngine& engine;
     juce::AudioProcessorValueTreeState& apvts;

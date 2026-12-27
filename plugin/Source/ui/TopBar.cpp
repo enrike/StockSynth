@@ -113,16 +113,17 @@ TopBar::TopBar (StockSynthProcessor& p)
     recBtn.onClick = [this] { toggleRecording(); };
     helpBtn.setTooltip ("Quick help (H or ?)");
     helpBtn.onClick = [this] { if (onHelp) onHelp(); };
-    panelBtn.setTooltip ("Show or hide the right panel");
-    panelBtn.setIcon (ixi::ui::panelIcon);
+    setPanelButton (panelBtn, true);
     panelBtn.onClick = [this] { if (onToggleInspector) onToggleInspector(); };
-    for (auto* b : { &recBtn, &helpBtn, &panelBtn }) addAndMakeVisible (*b);
+    setFullScreenButton (fullBtn);
+    fullBtn.onClick = [this] { if (onFullScreen) onFullScreen(); };
+    for (auto* b : { &recBtn, &helpBtn, &panelBtn, &fullBtn }) addAndMakeVisible (*b);
     updatePeakButtons();
 }
 
 TopBar::~TopBar() { volAttach.reset(); }
 
-void TopBar::setInspectorVisible (bool on) { panelBtn.setButtonText (on ? "Hide Panel" : "Show Panel"); }
+void TopBar::setInspectorVisible (bool on) { setPanelButton (panelBtn, on); }
 
 void TopBar::toggleRecording()
 {
@@ -134,7 +135,7 @@ void TopBar::toggleRecording()
     else
     {
         String err;
-        if (! proc.startRecording (lastRecFile, err)) { proc.model.notifyToast ("Recording failed: " + err); return; }
+        if (! proc.startRecording (lastRecFile, err)) { proc.model.notifyToast ("Recording failed: " + err, true); return; }
         proc.model.notifyToast ("Recording to " + lastRecFile.getFileName());
     }
     tick();
@@ -209,7 +210,7 @@ void TopBar::paint (Graphics& g)
     {
         g.setColour (muted);
         g.setFont (sans (11.0f));
-        g.drawText (u8 ("Space Play \xc2\xb7 Click mic Carry \xc2\xb7 Drag Move \xc2\xb7 Right click Mute \xc2\xb7 1/2/3 Mode \xc2\xb7 A Auto \xc2\xb7 H Help"),
+        g.drawText (u8 ("Space Play \xc2\xb7 Click mic Carry \xc2\xb7 Drag Move \xc2\xb7 Double-click Mute \xc2\xb7 Right click Menu \xc2\xb7 1/2/3 Mode \xc2\xb7 A Auto \xc2\xb7 H Help"),
                     hintsArea, Justification::centredLeft, true);
     }
 }
@@ -218,10 +219,14 @@ void TopBar::resized()
 {
     auto r = getLocalBounds().reduced (14, 0).withTrimmedBottom (1);
     auto place = [&] (Component& c, int w, int ch = 26) { c.setBounds (r.removeFromRight (w).withSizeKeepingCentre (w, ch)); r.removeFromRight (8); };
-    place (panelBtn, 104);
+    // Panel and Full Screen: only the icon; Full Screen is hidden only when the bar has no room for it (ixi guide §3)
+    const int mw = 66 + 124 + 2 * 66 + 22 + 76 + 54 + 8 * 6;   // seven things: six gaps and two sides
+    const int fullW = kIconButtonWidth, others = kIconButtonWidth + 52 + 128 + mw + 78 + 5 * 8, leftW = 142 + logo.idealWidth() + 12;
+    fullBtn.setVisible (r.getWidth() - others - leftW >= fullW + 8);
+    if (fullBtn.isVisible()) place (fullBtn, fullW);
+    place (panelBtn, kIconButtonWidth);
     place (helpBtn, 52);
     place (recBtn, 128);
-    const int mw = 66 + 124 + 2 * 66 + 22 + 76 + 54 + 7 * 6;
     masterBox = r.removeFromRight (mw).withSizeKeepingCentre (mw, 32);
     r.removeFromRight (8);
     auto m = masterBox.reduced (6, 0);

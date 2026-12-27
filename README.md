@@ -17,20 +17,27 @@ app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
 
 - **Boxes.** 16 boxes, each with a sample. Left / right is the stereo pan, bottom / top the pitch (within the
   Pitch Range, −12…+12 semitones by default); the pitch follows a box while you drag it. Click selects, drag moves
-  (the selected boxes move together), right-click mutes.
+  (the selected boxes move together), double-click mutes, right-click opens its menu; dragging a box onto another with the right button
+  copies its sound there. **Lock** keeps a box in its pan, in
+  its pitch or in both. A red line shows where each box is in its sample.
 - **Microphone.** The cross with its circle. Click it to pick it up: it follows the mouse and the boxes listen
   there; click on empty space to put it down. The boxes inside the circle sound, at full volume in the centre and
   fading to nothing at the edge; a box that enters the circle starts its sample from the beginning. **Range** sets
   the radius; **Auto move** (A) lets the microphone wander by itself along random curves, so the field plays alone.
+  With **Pan from microphone** on (off by default), the pan is the side of the microphone where each box is, instead of its
+  place on the field: the sounds turn around you as the microphone moves.
 - **Play / Stop** (Space) in the top bar: StockSynth starts stopped.
-- **Mode**, for every box: **Stutter** restarts the sample 15 times a second, **Gap loop** plays the whole sample,
-  a short gap and again, **Loop** loops it seamlessly (keys 1, 2, 3).
+- **Mode**, for every box: **Stutter** restarts the sample 15 times a second, **Loop** loops it seamlessly
+  (keys 1, 2).
 - **Pitch Grid.** Off, Cents, Scale or Harmonic, as in Slicer, Lauki and SpinDrum: a dragged box sticks to the
   grid, and with Scale or Harmonic every box plays on it wherever it is.
+- **Background image** (SETTINGS, or drop a PNG / JPG on the window): a score, a graphic score, a map or a photo
+  behind the field to play over. It is only seen; Amount and Fit (Stretch / Crop) set how. Sessions link it, like the samples.
 - **Sessions** store the 16 boxes, the microphone, the settings and the list of samples; you can switch between
   them while playing.
+- **Presets.** Four sessions inside the app (Calm, Rhythm, Melody, Extreme) that play with your own samples.
 - **Sampling** records an audio input, StockSynth's own output or both into a new sample (up to 1 minute), which
-  is added to the library and given to the selected boxes. **Start at** waits for the sound before recording.
+  is added to the library and given to the selected boxes (every box when none is selected). **Start at** waits for the sound before recording.
 - **Rec WAV** records what you hear to a WAV file. In a DAW, the main settings (Play, Range, Mode, Auto move…)
   are automatable parameters.
 
@@ -120,13 +127,13 @@ the first time (see Install).
 | File | Contents |
 |------|----------|
 | `plugin/Source/dsp/StockEngine.*` | Audio engine (audio thread, no GUI): the 16 boxes, distance to the microphone → gain, the three modes, cubic resampling, pan, Auto move, fades |
-| `plugin/Source/dsp/PitchGrid.h` | Pitch grid (Off / Cents / Scale / Harmonic) and scales, same as Slicer, Lauki and SpinDrum |
+| `plugin/Source/ixi/snippets/PitchGrid.h` | Pitch grid (Off / Cents / Scale / Harmonic) and scales, the same file in every ixi app |
 | `plugin/Source/Model.*` | State and logic on the message thread: boxes, microphone, selection, sample library, sessions, sampling |
 | `plugin/Source/PluginProcessor.*` | Parameters, plugin state, Rec WAV |
 | `plugin/Source/SampleRecorder.*` | SAMPLING recorder (into `Music/StockSynth/recordings/rec-NNN.wav`), same as the other ixi apps |
 | `plugin/Source/PluginEditor.*` | Layout, keyboard, file dialogs, drag and drop |
 | `plugin/Source/ui/FieldComponent.*` | The field: boxes, microphone and circle, pitch guides, selection, tooltips |
-| `plugin/Source/ui/InspectorComponent.*` | Right panel: BOXES / MICROPHONE / SOUND / SAMPLING / SETTINGS & SESSIONS |
+| `plugin/Source/ui/InspectorComponent.*` | Right panel: BOXES / MICROPHONE / SOUND / SAMPLING / SESSIONS / SETTINGS (the last three fold) |
 | `plugin/Source/ui/TopBar.*`, `ui/HelpOverlay.*` | Top bar (Play / Stop, sounding boxes, meters, Vol, Rec WAV) and the help |
 | `plugin/Source/StandaloneApp.cpp` | Custom standalone app: Options only has the audio settings; JACK on Linux when a server runs |
 | `plugin/Source/ixi/` | Shared parts from [ixi-juce-guide](https://github.com/enrike/ixi-juce-guide) (look, sessions, toasts, standalone window) |
@@ -146,11 +153,14 @@ the first time (see Install).
 * **Sound**: everything runs on the audio thread with short fades (no clicks when a box enters or leaves the
   circle, is muted or changes its sample), instead of the 15 frames a second of the Director movie. Stutter keeps
   the original's 15 restarts a second.
+* A **limiter** at the output (SETTINGS, on by default): many boxes at once do not distort over 0 dBFS; 3 ms of delay. While it works, the panel says how much it turns down.
 * **Pitch** in semitones with an adjustable range and the common pitch Grid; it follows a box while it moves
   (the original changed it only when the box was dropped). Pitch off now plays the sample as it is.
-* **Keys**: Space plays / stops (as Slicer), 1 / 2 / 3 choose the mode, A Auto move, R = Sampling (as the other
-  ixi apps); M (microtones) and D (delete, which did nothing) are gone. Esc stops.
-* Sets ("displays") become sessions (`.json` files). A loaded or recorded sample goes to the selected boxes.
+* **Keys**: Space plays / stops (as Slicer), 1 / 2 choose the mode, A Auto move, R = Sampling (as the other
+  ixi apps), V / F11 full screen (only the field); M (microtones) and D (delete, which did nothing) are gone.
+  Esc goes one step back (a drag, the microphone, the help, full screen, the selection) and never stops the sound.
+  The right button opens the box's menu; the original muted with it, now a double-click does.
+* Sets ("displays") become sessions (`.json` files). A loaded or recorded sample goes to the selected boxes, or to every box when none is selected.
 * Bugs of the original fixed: only 8 of the 16 boxes could sound at the same time; the boxes of a dragged group
   could end outside the stage; a carried microphone fought with Auto move; boxes near the bottom kept a stale
   colour; pitch off played a semitone up; loading a set could stop another box's sound; and the others listed in

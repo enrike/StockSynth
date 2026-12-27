@@ -57,6 +57,7 @@ set(STOCKSYNTH_SOURCES
     plugin/Source/dsp/StockEngine.cpp
     plugin/Source/SampleRecorder.cpp
     plugin/Source/Model.cpp
+    plugin/Source/ixi/standalone/FullScreen.cpp
     plugin/Source/PluginProcessor.cpp
     plugin/Source/PluginEditor.cpp
     plugin/Source/ui/TopBar.cpp
@@ -67,7 +68,8 @@ set(STOCKSYNTH_SOURCES
 target_sources(StockSynth PRIVATE ${STOCKSYNTH_SOURCES} plugin/Source/StandaloneApp.cpp)
 target_include_directories(StockSynth PRIVATE plugin/Source)
 
-juce_add_binary_data(StockSynthAssets SOURCES plugin/Resources/ixi_logo.png)
+juce_add_binary_data(StockSynthAssets SOURCES plugin/Resources/ixi_logo.png
+    "presets/1 Calm.json" "presets/2 Rhythm.json" "presets/3 Melody.json" "presets/4 Extreme.json")
 
 set(STOCKSYNTH_DEFINITIONS
     JUCE_WEB_BROWSER=0
@@ -124,6 +126,9 @@ if(STOCKSYNTH_BUILD_TESTS)
     target_link_libraries(stocksynth_plugin_tests PRIVATE StockSynthAssets
         juce::juce_audio_utils juce::juce_audio_formats
         juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)   # Windows gives a thread 1 MB of stack (ixi guide §10)
+        set_source_files_properties(plugin/tests/plugin_tests.cpp PROPERTIES COMPILE_OPTIONS "-Werror=frame-larger-than=200000")
+    endif()
     add_test(NAME plugin_tests COMMAND stocksynth_plugin_tests)
 
     # Host tests: a JUCE host loads the built VST3 and LV2 binaries like a DAW

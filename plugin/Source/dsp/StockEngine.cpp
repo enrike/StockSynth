@@ -66,6 +66,16 @@ double StockEngine::pitchFor (float y, const Params& p) noexcept
     return quantisePitch (p.pitchGrid, p.scale, st, lo, hi);
 }
 
+float StockEngine::panFor (float x, float y, float micX, float micY, const Params& p) noexcept
+{
+    if (! p.panOn) return 0.0f;
+    if (! p.panFromMic) return clamp1 (x * 2.0f - 1.0f);
+    // the sine of the angle at which it is heard: straight ahead (or behind) = centre, at one side = hard left / right
+    const float dx = (x - micX) * FIELD_H * clampAspect (p.aspect), d = distance (micX, micY, x, y, p.aspect);
+    const float h = MIC_HEIGHT * std::clamp (std::isfinite (p.range) ? p.range : DEFAULT_RANGE, MIN_RANGE, MAX_RANGE);
+    return clamp1 (dx / std::sqrt (d * d + h * h));
+}
+
 float StockEngine::distance (float x0, float y0, float x1, float y1, float aspect) noexcept
 {
     const float dx = (x1 - x0) * FIELD_H * clampAspect (aspect), dy = (y1 - y0) * FIELD_H;
@@ -91,6 +101,7 @@ StockEngine::StockEngine()
         boxes.sample[(size_t) b].store (-1, relaxed);
         boxes.mute[(size_t) b].store (0, relaxed);
         status.level[(size_t) b].store (0.0f, relaxed);
+        status.phase[(size_t) b].store (-1.0f, relaxed);
         status.starts[(size_t) b].store (0, relaxed);
     }
     for (auto& s : samples) s.store (nullptr, relaxed);
@@ -124,6 +135,7 @@ void StockEngine::reset() noexcept
 {
     for (auto& v : voice) v = Voice {};
     for (auto& l : status.level) l.store (0.0f, relaxed);
+    for (auto& f : status.phase) f.store (-1.0f, relaxed);
     status.sounding.store (0, relaxed);
     status.retiredRefs.store (0, relaxed);
 }
@@ -241,7 +253,7 @@ void StockEngine::control (const Params& p) noexcept
         if (d != nullptr)
         {
             v.rateT = std::exp2 (pitchFor (by, p) / 12.0) * d->sr / sr;
-            panMatrix (p.panOn ? clamp1 (bx * 2.0f - 1.0f) : 0.0f, d->stereo, v.mT);
+            panMatrix (panFor (bx, by, micX, micY, p), d->stereo, v.mT);
         }
 
         const bool want = p.play && d != nullptr && inside && ! muted;
@@ -341,14 +353,26 @@ void StockEngine::renderSample (Voice& v, const Params& p, float& outL, float& o
     outR += g * (v.m[2] * a + v.m[3] * b);
 }
 
-void StockEngine::process (float* outL, float* outR, int n, const Params& p) noexcept
+/** A host can send a value that is not a number. In a glide it would stay for ever, so it takes the default instead. */
+static Params withNumbers (Params p) noexcept
 {
+    const Params d;
+    auto fix = [] (float& v, float def) { if (! std::isfinite (v)) v = def; };
+    fix (p.masterDb, d.masterDb);
+    fix (p.range, d.range);
+    fix (p.pitchMin, d.pitchMin);
+    fix (p.pitchMax, d.pitchMax);
+    return p;
+}
+
+void StockEngine::process (float* outL, float* outR, int n, const Params& given) noexcept
+{
+    const Params p = withNumbers (given);
     for (int k = 0; k < n; ++k) { outL[k] = 0.0f; outR[k] = 0.0f; }
     if (n <= 0) return;
 
     const float target = dbToGain (std::clamp (p.masterDb, MIN_DB, MAX_DB));
     if (std::abs (target - mGain) >= 1.0e-6f) masterSettled = false;
-    float pkL = 0, pkR = 0;
     for (int k = 0; k < n; ++k)
     {
         if (frameCounter % CONTROL_N == 0)
@@ -371,12 +395,8 @@ void StockEngine::process (float* outL, float* outR, int n, const Params& p) noe
         }
         l *= mGain; r *= mGain;
         outL[k] = l; outR[k] = r;
-        pkL = std::max (pkL, std::abs (l));
-        pkR = std::max (pkR, std::abs (r));
         ++frameCounter;
     }
-    if (pkL > status.peakL.load (relaxed)) status.peakL.store (pkL, relaxed);
-    if (pkR > status.peakR.load (relaxed)) status.peakR.store (pkR, relaxed);
 
     int sounding = 0, retired = 0;
     for (int b = 0; b < NUM_BOXES; ++b)
@@ -384,6 +404,7 @@ void StockEngine::process (float* outL, float* outR, int n, const Params& p) noe
         const auto& v = voice[(size_t) b];
         const float lv = v.on ? v.env * v.g : 0.0f;
         status.level[(size_t) b].store (lv, relaxed);
+        status.phase[(size_t) b].store (v.on && v.main.on ? std::min (1.0f, (float) (v.main.pos / (double) (v.data->len - 1))) : -1.0f, relaxed);
         if (lv > 0.001f) ++sounding;
         if (v.on && v.data != nullptr && v.data->retired.load (relaxed)) ++retired;
     }
@@ -392,6 +413,18 @@ void StockEngine::process (float* outL, float* outR, int n, const Params& p) noe
     status.micX.store (micX, relaxed);
     status.micY.store (micY, relaxed);
     status.frames.store (frameCounter, std::memory_order_release);
+}
+
+void StockEngine::meter (const float* L, const float* R, int n) noexcept
+{
+    float pkL = 0, pkR = 0;
+    for (int k = 0; k < n; ++k)
+    {
+        pkL = std::max (pkL, std::abs (L[k]));
+        pkR = std::max (pkR, std::abs (R != nullptr ? R[k] : L[k]));
+    }
+    if (pkL > status.peakL.load (relaxed)) status.peakL.store (pkL, relaxed);
+    if (pkR > status.peakR.load (relaxed)) status.peakR.store (pkR, relaxed);
 }
 
 } // namespace stocksynth

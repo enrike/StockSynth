@@ -14,6 +14,10 @@
     - Import: multi-select, only the chosen files; the first one becomes the current session.
     - x removes from the list only (the file is kept). Picking the current session again reloads it.
     - Switching sessions never starts or stops playback (the app swaps its sample library).
+    - Presets (README "Presets"): four sessions inside the app, without samples. Call addPreset() for
+      each in the constructor, after setting `looksValid`. They are in the list from the first start and in
+      states saved before they existed; one removed with x stays removed. The plugin state keeps only the
+      names of the removed ones, never the presets, so a new version can improve them.
 
     Threading: message thread, except toState / fromState, which hosts may call from their own
     thread (see snippets/TimedMessageLock.h); the list is guarded by `lock`.
@@ -28,7 +32,7 @@ namespace ixi
 class SessionStore
 {
 public:
-    struct Entry { juce::File file; juce::var data; };
+    struct Entry { juce::File file; juce::var data; bool preset = false; };
 
     explicit SessionStore (juce::String appNameToUse) : appName (std::move (appNameToUse)) {}
 
@@ -37,10 +41,16 @@ public:
     std::function<bool (const juce::var&, const juce::File&)> apply;          // apply a session (file = where it came from)
     std::function<bool (const juce::var&)> looksValid;                         // extra checks (required keys), optional
 
+    juce::StringArray olderNames;   // names the app had before: their sessions open too. Set it before addPreset / fromState
+
     // ---- list -------------------------------------------------------------------------
     juce::CriticalSection lock;
     std::map<juce::String, Entry> sessions;   // ordered by file name, as shown in the combo
     juce::String selected;                    // key of the current session, empty = none
+
+    /** Is the last message given (by select, remove, importFiles, or to a `done`) an error? For the red toast:
+        toast.show (message, store.messageIsError). Message thread. */
+    bool messageIsError = false;
 
     juce::StringArray displayNames() const
     {
@@ -60,17 +70,34 @@ public:
         return std::next (sessions.begin(), index)->first;
     }
 
+    /** Adds a session that comes inside the app. `fileName` is its name in presets/, e.g. "1 Calm.json":
+        it is the text in the combo and its id in saved states, so do not rename it once released.
+        False (and nothing added) if it is not a session of this app or it carries samples. */
+    bool addPreset (const juce::String& fileName, const void* jsonData, int jsonSize)
+    {
+        const auto data = juce::JSON::parse (juce::String::fromUTF8 (static_cast<const char*> (jsonData), jsonSize));
+        const bool ok = isSessionObject (data) && data["app"].isString() && ! data.hasProperty ("samples");
+        jassert (ok);
+        if (! ok) return false;
+        const juce::ScopedLock sl (lock);
+        presets[fileName] = data;
+        sessions[fileName] = { juce::File(), data, true };
+        return true;
+    }
+
     bool isSessionObject (const juce::var& v) const
     {
         if (! v.isObject()) return false;
         const auto app = v["app"];
-        if (app.isString() && ! app.toString().equalsIgnoreCase (appName)) return false;   // another app's session
+        if (app.isString() && ! app.toString().equalsIgnoreCase (appName) && ! olderNames.contains (app.toString(), true))
+            return false;   // another app's session
         return looksValid == nullptr || looksValid (v);
     }
 
     /** Applies a stored session; returns the message for the status / toast. */
     juce::String select (int index, const juce::StringArray& missingSamples = {})
     {
+        messageIsError = false;
         const auto key = keyAt (index);
         if (key.isEmpty()) return {};
         Entry e;
@@ -78,7 +105,9 @@ public:
             const juce::ScopedLock sl (lock);
             e = sessions[key];
         }
-        if (apply == nullptr || ! apply (e.data, e.file)) return "Could not apply session \"" + niceName (key) + "\".";
+        const bool applied = apply != nullptr && apply (e.data, e.file);
+        messageIsError = ! applied || ! missingSamples.isEmpty();
+        if (! applied) return "Could not apply session \"" + niceName (key) + "\".";
         {
             const juce::ScopedLock sl (lock);
             selected = key;
@@ -90,11 +119,15 @@ public:
 
     juce::String remove (int index)
     {
+        messageIsError = false;
         const juce::ScopedLock sl (lock);
         const auto key = keyAt (index);
         if (key.isEmpty()) return {};
+        const bool wasPreset = sessions[key].preset;
         sessions.erase (key);
+        if (presets.count (key) > 0) removedPresets.addIfNotAlreadyThere (key);
         if (selected == key) selected = {};
+        if (wasPreset) return "Removed the preset \"" + niceName (key) + "\" from the list.";
         return "Removed \"" + niceName (key) + "\" from the list (the file is kept).";
     }
 
@@ -131,6 +164,7 @@ public:
                                   const auto data = snapshot != nullptr ? snapshot() : juce::var();
                                   if (! f.replaceWithText (juce::JSON::toString (data)))
                                   {
+                                      messageIsError = true;
                                       done ("Could not write \"" + f.getFileName() + "\".");
                                       return;
                                   }
@@ -140,8 +174,35 @@ public:
                                       sessions[f.getFileName()] = { f, data };
                                       selected = f.getFileName();
                                   }
+                                  messageIsError = false;
                                   done ("Saved \"" + f.getFileName() + "\".");
                               });
+    }
+
+    /** Adds session files to the list (from the dialog, or dropped on the window); returns the message.
+        indexToSelect: the first one added, or -1. */
+    juce::String importFiles (const juce::Array<juce::File>& files, int& indexToSelect)
+    {
+        juce::String firstKey;
+        juce::StringArray skipped;
+        int count = 0;
+        for (const auto& f : files)
+        {
+            const auto parsed = juce::JSON::parse (f.loadFileAsString());   // keep the var alive
+            if (! isSessionObject (parsed)) { skipped.add (f.getFileName()); continue; }
+            const juce::ScopedLock sl (lock);
+            sessions[f.getFileName()] = { f, parsed };
+            if (firstKey.isEmpty()) firstKey = f.getFileName();
+            ++count;
+        }
+        auto msg = count == 0 ? juce::String ("Nothing imported.")
+                              : "Imported " + juce::String (count) + (count > 1 ? " sessions." : " session.");
+        messageIsError = ! skipped.isEmpty();
+        if (messageIsError) msg << " Not " << appName << " sessions: " << skipped.joinIntoString (", ") << ".";
+        indexToSelect = -1;
+        int i = 0;
+        for (auto& [key, e] : sessions) { if (key == firstKey) indexToSelect = i; ++i; }
+        return msg;
     }
 
     /** Import dialog (several files). Returns via `done` the index to select, or -1. */
@@ -156,29 +217,26 @@ public:
                                   const auto picked = fc.getResults();
                                   if (picked.isEmpty()) return;
                                   lastDirectory = picked.getFirst().getParentDirectory();
-                                  juce::String firstKey;
-                                  juce::StringArray skipped;
-                                  int count = 0;
-                                  for (const auto& f : picked)
-                                  {
-                                      const auto parsed = juce::JSON::parse (f.loadFileAsString());   // keep the var alive
-                                      if (! isSessionObject (parsed)) { skipped.add (f.getFileName()); continue; }
-                                      const juce::ScopedLock sl (lock);
-                                      sessions[f.getFileName()] = { f, parsed };
-                                      if (firstKey.isEmpty()) firstKey = f.getFileName();
-                                      ++count;
-                                  }
-                                  juce::String msg = count == 0 ? juce::String ("Nothing imported.")
-                                                                : "Imported " + juce::String (count) + (count > 1 ? " sessions." : " session.");
-                                  if (! skipped.isEmpty())
-                                      msg << " Not " << appName << " sessions: " << skipped.joinIntoString (", ") << ".";
-                                  int index = -1, i = 0;
-                                  for (auto& [key, e] : sessions) { if (key == firstKey) index = i; ++i; }
+                                  int index = -1;
+                                  const auto msg = importFiles (picked, index);
                                   done (index, msg);
                               });
     }
 
     // ---- samples ----------------------------------------------------------------------
+    /** The file of a { path, name } of a session: the path if it exists, else the name next to the session file.
+        Not there: an empty File, and `name` says what to look for. For the samples and the background image. */
+    static juce::File resolveFile (const juce::var& item, const juce::File& sessionFile, juce::String& name)
+    {
+        const auto path = item["path"].toString();
+        name = item["name"].toString();
+        if (name.isEmpty()) name = path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
+        if (juce::File::isAbsolutePath (path) && juce::File (path).existsAsFile()) return juce::File (path);
+        if (sessionFile != juce::File() && name.isNotEmpty() && sessionFile.getSiblingFile (name).existsAsFile())
+            return sessionFile.getSiblingFile (name);   // moved together with the session file
+        return {};
+    }
+
     /** Resolves "samples": [{path, name}] of a session. `missing` gets the names not found. */
     static juce::Array<juce::File> resolveSamples (const juce::var& session, const juce::File& sessionFile,
                                                    juce::StringArray& missing, int& activeIndex)
@@ -192,15 +250,8 @@ public:
         const int wanted = (int) session.getProperty ("activeSample", 0);
         for (int i = 0; i < arr->size(); ++i)
         {
-            const auto& item = (*arr)[i];
-            const auto path = item["path"].toString();
-            auto name = item["name"].toString();
-            if (name.isEmpty()) name = path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
-            juce::File f;
-            if (juce::File::isAbsolutePath (path) && juce::File (path).existsAsFile())
-                f = juce::File (path);
-            else if (sessionFile != juce::File() && name.isNotEmpty() && sessionFile.getSiblingFile (name).existsAsFile())
-                f = sessionFile.getSiblingFile (name);   // moved together with the session file
+            juce::String name;
+            const auto f = resolveFile ((*arr)[i], sessionFile, name);
             if (f == juce::File()) { if (name.isNotEmpty()) missing.add (name); continue; }
             if (i == wanted) activeIndex = files.size();
             files.add (f);
@@ -224,6 +275,7 @@ public:
         juce::Array<juce::var> list;
         for (auto& [key, e] : sessions)
         {
+            if (e.preset) continue;   // it comes with the app
             auto* o = new juce::DynamicObject();
             o->setProperty ("key", key);
             o->setProperty ("file", e.file.getFullPathName());
@@ -232,6 +284,7 @@ public:
         }
         state.setProperty ("sessions", juce::JSON::toString (juce::var (list), true), nullptr);
         state.setProperty ("selectedSession", selected, nullptr);
+        state.setProperty ("removedPresets", juce::JSON::toString (juce::var (removedPresets), true), nullptr);
     }
 
     void fromState (const juce::ValueTree& state)
@@ -239,6 +292,12 @@ public:
         if (! state.hasProperty ("sessions")) return;
         const juce::ScopedLock sl (lock);
         sessions.clear();
+        removedPresets.clear();
+        const auto removed = juce::JSON::parse (state["removedPresets"].toString());   // absent in older states: none
+        if (const auto* names = removed.getArray())
+            for (const auto& n : *names) removedPresets.addIfNotAlreadyThere (n.toString());
+        for (auto& [key, data] : presets)
+            if (! removedPresets.contains (key)) sessions[key] = { juce::File(), data, true };
         const auto parsed = juce::JSON::parse (state["sessions"].toString());   // keep alive while iterating
         if (const auto* list = parsed.getArray())
             for (const auto& item : *list)
@@ -256,5 +315,7 @@ public:
 
 private:
     juce::String appName;
+    std::map<juce::String, juce::var> presets;   // as they come with the app
+    juce::StringArray removedPresets;             // taken off the list with x
 };
 } // namespace ixi

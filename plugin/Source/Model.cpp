@@ -1,5 +1,6 @@
 // StockSynth — model. SPDX-License-Identifier: GPL-3.0-or-later
 #include "Model.h"
+#include "BinaryData.h"
 
 #include <cmath>
 
@@ -122,6 +123,11 @@ Model::Model (StockEngine& e, AudioProcessorValueTreeState& a) : engine (e), apv
     store.snapshot = [this] { return toSessionJson(); };
     store.apply = [this] (const var& data, const File& f) { return applySessionJson (data, f); };
     store.looksValid = [] (const var& v) { return v["boxes"].isArray(); };
+    // the presets (guide §5): their file names are the ids in saved states, never rename them
+    store.addPreset ("1 Calm.json",    BinaryData::_1_Calm_json,    BinaryData::_1_Calm_jsonSize);
+    store.addPreset ("2 Rhythm.json",  BinaryData::_2_Rhythm_json,  BinaryData::_2_Rhythm_jsonSize);
+    store.addPreset ("3 Melody.json",  BinaryData::_3_Melody_json,  BinaryData::_3_Melody_jsonSize);
+    store.addPreset ("4 Extreme.json", BinaryData::_4_Extreme_json, BinaryData::_4_Extreme_jsonSize);
     startTimerHz (15);
 }
 
@@ -154,14 +160,20 @@ void Model::resetBoxes()
         b.x = p.x; b.y = p.y;
         b.sampleId = 0;
         b.pending.reset();
-        b.mute = false;
+        b.mute = b.lockPan = b.lockPitch = false;
         boxChanged (b);
     }
     for (int b = 0; b < NUM_BOXES; ++b) order[(size_t) b] = b;
 }
 
 // ---------------------------------------------------------------- parameters
-float Model::param (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
+float Model::param (const char* id) const
+{
+    const float v = apvts.getRawParameterValue (id)->load();
+    if (std::isfinite (v)) return v;
+    const auto* p = apvts.getParameter (id);          // not a number, from a host: the default, as in the engine
+    return p->convertFrom0to1 (p->getDefaultValue());
+}
 
 void Model::setParam (const char* id, float value)
 {
@@ -186,6 +198,7 @@ Params Model::engineParams() const
     p.scale = clampScale ((int) std::lround (param ("scale")));
     p.pitchOn = flag ("pitchOn");
     p.panOn = flag ("panOn");
+    p.panFromMic = flag ("panFromMic");
     p.play = flag ("play");
     p.autoMove = flag ("autoMove");
     return p;
@@ -309,8 +322,8 @@ void Model::moveBoxes (const std::vector<std::pair<int, Point<float>>>& position
     for (auto& [index, pt] : positions)
         if (auto* b = getBox (index))
         {
-            b->x = jlimit (0.0f, 1.0f, pt.x);
-            b->y = jlimit (0.0f, 1.0f, pt.y);
+            if (! b->lockPan) b->x = jlimit (0.0f, 1.0f, pt.x);
+            if (! b->lockPitch) b->y = jlimit (0.0f, 1.0f, pt.y);
             boxChanged (*b);
         }
     notifyBoxes();
@@ -323,9 +336,53 @@ void Model::nudgeSelected (float dx, float dy)
     if (! pos.empty()) moveBoxes (pos);
 }
 
+std::vector<int> Model::targetBoxes() const
+{
+    std::vector<int> t;
+    for (int i = 0; i < NUM_BOXES; ++i) if (selected.empty() || selected.count (i) > 0) t.push_back (i);
+    return t;
+}
+
 void Model::setMuteSelected (bool on)
 {
-    for (int i : selected) { boxes[(size_t) i].mute = on; boxChanged (boxes[(size_t) i]); }
+    for (int i : targetBoxes()) { boxes[(size_t) i].mute = on; boxChanged (boxes[(size_t) i]); }
+    notifyBoxes();
+    notifySelection();
+}
+
+std::vector<int> Model::soundTargets (int from, int to) const
+{
+    std::vector<int> t;
+    if (to == from || getBox (from) == nullptr || getBox (to) == nullptr) return t;
+    if (selected.count (to) == 0) return { to };
+    for (int i : selected) if (i != from) t.push_back (i);
+    return t;
+}
+
+int Model::copySound (int from, int to)
+{
+    const auto ids = soundTargets (from, to);
+    if (ids.empty()) return 0;
+    const Box src = *getBox (from);
+    const String number (from + 1);
+    if (! hasSound (src)) { notifyToast ("Box " + number + " has no sound to copy."); return 0; }
+    for (int i : ids)
+    {
+        auto& b = boxes[(size_t) i];
+        b.sampleId = src.sampleId;
+        b.pending = src.pending;
+        boxChanged (b);
+    }
+    notifyBoxes();
+    notifySelection();
+    notifyToast ("Sound of box " + number + " (" + sampleNameOf (src) + ") copied to "
+                 + (ids.size() == 1 ? "box " + String (ids[0] + 1) : String ((int) ids.size()) + " boxes") + ".");
+    return (int) ids.size();
+}
+
+void Model::setLockSelected (bool pan, bool on)
+{
+    for (int i : targetBoxes()) (pan ? boxes[(size_t) i].lockPan : boxes[(size_t) i].lockPitch) = on;
     notifyBoxes();
     notifySelection();
 }
@@ -345,7 +402,7 @@ void Model::setSampleForSelection (int sampleId)
 {
     if (getSample (sampleId) == nullptr) return;
     currentSampleId = sampleId;
-    for (int i : selected) { boxes[(size_t) i].sampleId = sampleId; boxes[(size_t) i].pending.reset(); boxChanged (boxes[(size_t) i]); }
+    for (int i : targetBoxes()) { boxes[(size_t) i].sampleId = sampleId; boxes[(size_t) i].pending.reset(); boxChanged (boxes[(size_t) i]); }
     notifyBoxes();
     notifySelection();
 }
@@ -406,7 +463,7 @@ void Model::importAudioFiles (const Array<File>& in)
 {
     Array<File> files;
     for (auto& f : in) if (f.existsAsFile() && isAudioFile (f)) files.add (f);
-    if (files.isEmpty()) { notifyToast ("No valid audio files found."); return; }
+    if (files.isEmpty()) { notifyToast ("No valid audio files found.", true); return; }
     struct NaturalSort { static int compareElements (const File& a, const File& b) { return a.getFileName().compareNatural (b.getFileName()); } };
     NaturalSort sorter;
     files.sort (sorter);
@@ -478,9 +535,9 @@ void Model::loadFilesAsync (Array<File> files, LoadKind kind, String activePath)
             auto* m = weak.get();
             if (m == nullptr) return;
             if (! tooLong.isEmpty())
-                m->notifyToast ("Not loaded (longer than " + String ((int) kMaxSampleSeconds / 60) + " minutes): " + tooLong.joinIntoString (", "));
+                m->notifyToast ("Not loaded (longer than " + String ((int) kMaxSampleSeconds / 60) + " minutes): " + tooLong.joinIntoString (", "), true);
             if (! noMemory.isEmpty())
-                m->notifyToast ("Not loaded (not enough memory): " + noMemory.joinIntoString (", "));
+                m->notifyToast ("Not loaded (not enough memory): " + noMemory.joinIntoString (", "), true);
             m->onFilesLoaded (std::move (*items), kind, activePath, ! tooLong.isEmpty() || ! noMemory.isEmpty());
         });
     });
@@ -488,10 +545,11 @@ void Model::loadFilesAsync (Array<File> files, LoadKind kind, String activePath)
 
 void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, const String& activePath, bool someRefused)
 {
+    const bool cut = kind == LoadKind::Recording && std::exchange (recordingCut, false);
     loadingJobs = std::max (0, loadingJobs - 1);
     if (items.empty())
     {
-        if (kind != LoadKind::Restore && ! someRefused) notifyToast ("Could not decode any audio file.");
+        if (kind != LoadKind::Restore && ! someRefused) notifyToast ("Could not decode any audio file.", true);
         listeners.call ([] (Listener& l) { l.libraryChanged(); });
         return;
     }
@@ -528,27 +586,29 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
             for (auto& s : library) if (s->path == activePath) currentSampleId = s->id;
             if (getSample (currentSampleId) == nullptr && ! library.empty()) currentSampleId = library.front()->id;
         }
+        soundForSilentBoxes();
         pushAll();
         listeners.call ([] (Listener& l) { l.libraryChanged(); });
         notifyBoxes();
         notifySelection();
         return;
     }
-    if (added.empty()) { notifyToast ("The library is full (" + String (MAX_SAMPLES) + " samples)."); return; }
+    if (added.empty()) { notifyToast ("The library is full (" + String (MAX_SAMPLES) + " samples).", true); return; }
 
-    // the first one loaded becomes the current sound and goes to the selected boxes (fixes ORIGINAL.md §6.6);
-    // with no box selected, the boxes without a sample take it (as the original, where every box plays the first sound)
+    // the first one loaded becomes the current sound and goes to the selected boxes (fixes ORIGINAL.md §6.6), or to
+    // every box when none is selected (ixi guide §3, owner, Dec 2026; v0.2 gave it only to the boxes without a sample)
     auto* first = added.front();
     currentSampleId = first->id;
     int given = 0;
     const bool toSelected = ! selected.empty();
     for (auto& b : boxes)
-        if (toSelected ? selected.count (b.index) > 0 : (b.sampleId == 0 && ! b.pending))
+        if (! toSelected || selected.count (b.index) > 0)
         {
             b.sampleId = first->id;
             b.pending.reset();
             ++given;
         }
+    given += soundForSilentBoxes();
     pushAll();
     listeners.call ([] (Listener& l) { l.libraryChanged(); });
     notifyBoxes();
@@ -559,12 +619,13 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
                                                       : "Loaded " + String (n) + " samples";
     const String dot = String::fromUTF8 (" \xc2\xb7 ");
     if (given > 0)
-        msg << dot << (toSelected ? (given == 1 ? String ("on the selected box") : "on " + String (given) + " selected boxes")
-                                  : (given == NUM_BOXES ? String ("on every box") : "on " + String (given) + " empty box" + (given == 1 ? "" : "es")));
+        msg << dot << (toSelected && given < NUM_BOXES ? (given == 1 ? String ("on the selected box") : "on " + String (given) + " selected boxes")
+                                  : String ("on every box"));
     else msg << dot << "pick it for the selected boxes in the Sample menu";
     if (relinked > 0) msg << dot << relinked << " box" << (relinked == 1 ? "" : "es") << " linked";
     if (full > 0) msg << dot << "library full, " << full << " not loaded";
-    notifyToast (msg + ".");
+    if (cut) msg << dot << "it stopped because the sample rate changed";
+    notifyToast (msg + ".", cut);
 }
 
 SampleItem* Model::findSample (const SampleRef& ref)
@@ -575,6 +636,16 @@ SampleItem* Model::findSample (const SampleRef& ref)
         if (fileName.isNotEmpty() && (File (s->path).getFileName().equalsIgnoreCase (fileName) || s->name.equalsIgnoreCase (fileName)))
             return s.get();
     return nullptr;
+}
+
+int Model::soundForSilentBoxes()
+{
+    if (! lastSessionSilent || getSample (currentSampleId) == nullptr) return 0;
+    lastSessionSilent = false;   // only the first one: the toast has just promised it
+    int count = 0;
+    for (auto& b : boxes)
+        if (b.sampleId == 0 && ! b.pending) { b.sampleId = currentSampleId; ++count; }
+    return count;
 }
 
 int Model::relinkPending()
@@ -662,6 +733,12 @@ void Model::setRecThresholdDb (float db)
     notifyRecorder();
 }
 
+void Model::setRecGainDb (float db)
+{
+    recorder.gainDb[(size_t) recSource()] = jlimit (SampleRecorder::kMinGainDb, SampleRecorder::kMaxGainDb, std::round (db * 10.0f) / 10.0f);
+    notifyRecorder();
+}
+
 void Model::toggleRecorder()
 {
     if (isRecorderActive()) stopRecorder(); else startRecorder();
@@ -673,11 +750,11 @@ void Model::startRecorder()
     if (src != RecSource::Output && recorder.numInputs() == 0)
     {
         const String msg ("No audio input: enable one in Options > Audio/MIDI Settings (in a plugin, give StockSynth an input in the host)");
-        if (src != RecSource::InputPlusOutput) { notifyToast (msg + ", or record the StockSynth output."); return; }
+        if (src != RecSource::InputPlusOutput) { notifyToast (msg + ", or record the StockSynth output.", true); return; }
         notifyToast (msg + ": recording the StockSynth output only.");
     }
     String error;
-    if (! recorder.start (nextRecordingFile(), error)) { notifyToast ("Cannot record: " + error); return; }
+    if (! recorder.start (nextRecordingFile(), error)) { notifyToast ("Cannot record: " + error, true); return; }
     notifyRecorder();
 }
 
@@ -688,6 +765,16 @@ void Model::stopRecorder()
     notifyRecorder();
     if (f.existsAsFile()) loadFilesAsync ({ f }, LoadKind::Recording);
     else if (wasWaiting) notifyToast ("Nothing recorded: the signal never reached the Start at level.");
+}
+
+bool Model::stopRecorderIfRateChanged()
+{
+    if (! recorder.rateChanged()) return false;
+    const File f = recorder.stop();
+    notifyRecorder();
+    notifyToast ("Sampling stopped: the sample rate changed.", true);
+    if (f.existsAsFile()) { recordingCut = true; loadFilesAsync ({ f }, LoadKind::Recording); }   // it says so again when it is in the library
+    return true;
 }
 
 // ---------------------------------------------------------------- sessions
@@ -715,10 +802,13 @@ var Model::toSessionJson() const
     settings->setProperty ("scale", kScales[clampScale ((int) std::lround (param ("scale")))].id);
     settings->setProperty ("pitchOn", flag ("pitchOn"));
     settings->setProperty ("panOn", flag ("panOn"));
+    settings->setProperty ("panFromMic", flag ("panFromMic"));
+    settings->setProperty ("limiter", flag ("limiter"));
     settings->setProperty ("background", colourToHex (background));
     settings->setProperty ("guides", guidesVisible);
     settings->setProperty ("tooltip", tooltipOn);
     settings->setProperty ("aspect", r4 (aspect.load()));
+    if (bgImage.hasLink()) settings->setProperty ("image", imageJson());
     root->setProperty ("settings", var (settings.release()));
 
     // samples: the whole library (also unused ones) + those of boxes waiting for theirs
@@ -754,6 +844,8 @@ var Model::toSessionJson() const
         o->setProperty ("y", r4 (b.y));
         o->setProperty ("sample", indexOf (b));
         o->setProperty ("mute", b.mute);
+        if (b.lockPan) o->setProperty ("lockPan", true);
+        if (b.lockPitch) o->setProperty ("lockPitch", true);
         arr.add (var (o.release()));
     }
     for (int i : selected) sel.add (i);
@@ -771,14 +863,121 @@ var Model::toSessionJson() const
     return var (root.release());
 }
 
-void Model::applyLook (const var& g)
+void Model::applyLook (const var& g, bool withImage)
 {
     background = hexToColour (g["background"].toString(), DEFAULT_BACKGROUND);
     guidesVisible = (bool) g["guides"];
     tooltipOn = g["tooltip"].isVoid() || (bool) g["tooltip"];
+    missingImage = {};
+    if (withImage) applyImage (g["image"], lookSessionFile);
 }
 
-void Model::applySettingsJson (const var& g)
+// ---------------------------------------------------------------- background image (ixi guide §3)
+var Model::imageJson() const
+{
+    auto o = std::make_unique<DynamicObject>();
+    if (bgImage.path.isNotEmpty()) o->setProperty ("path", bgImage.path);
+    o->setProperty ("name", bgImage.name);
+    o->setProperty ("amount", std::round (bgImage.amount * 100.0f) / 100.0f);
+    o->setProperty ("fit", bgImage.crop ? "crop" : "stretch");
+    if (bgImage.data.isNotEmpty() && bgImage.path.isEmpty()) o->setProperty ("data", bgImage.data);   // an old session's copy
+    return var (o.release());
+}
+
+/** Changes when the file does, so that a corrected score is read again. */
+static String linkId (const File& f) { return f.getFullPathName() + "|" + String (f.getLastModificationTime().toMilliseconds()); }
+
+/** The same for the copy inside an old session. */
+static String copyId (const String& data) { return "i" + String::toHexString (data.hashCode64()); }
+
+void Model::setImage (const ixi::BackImage::Picture& p)
+{
+    bgImage.image = p.image;
+    bgImage.brightness = p.brightness;
+    bgImage.cover = p.cover;
+    notifySettings();
+}
+
+void Model::applyImage (const var& v, const File& sessionFile)
+{
+    ++imageGeneration;   // one still being read does not come back
+    missingImage = {};
+    String name;
+    const File f = ixi::SessionStore::resolveFile (v, sessionFile, name);
+    const String path = v["path"].toString(), data = path.isEmpty() ? v["data"].toString() : String();
+    if (! v.isObject() || (path.isEmpty() && name.isEmpty() && data.isEmpty())) { bgImage = {}; return; }
+    const bool found = data.isNotEmpty() || f != File();
+    const String id = data.isNotEmpty() ? copyId (data) : found ? linkId (f) : "missing|" + path + "|" + name;
+    if (bgImage.id != id) bgImage.image = {};
+    bgImage.id = id;
+    bgImage.name = name.isNotEmpty() ? name : String ("image");
+    bgImage.path = data.isEmpty() && found ? f.getFullPathName() : path;   // not found: the link stays
+    bgImage.data = data;
+    bgImage.amount = (float) num (v["amount"], 0, 1, ixi::BackImage::kDefaultAmount);
+    bgImage.crop = v["fit"].toString() == "crop";
+    if (! found) { missingImage = bgImage.name; return; }
+    if (bgImage.image.isValid()) return;
+    readImage ([data, f] { return data.isNotEmpty() ? ixi::BackImage::unpack (data) : ixi::BackImage::load (f); },
+               [this, shown = bgImage.name] (ixi::BackImage::Picture p)
+               {
+                   if (p.ok()) setImage (p);
+                   else notifyToast ("Could not read the background image \"" + shown + "\".", true);
+               });
+}
+
+void Model::readImage (std::function<ixi::BackImage::Picture()> read, std::function<void (ixi::BackImage::Picture)> done)
+{
+    const int gen = ++imageGeneration;
+    ++imageLoads;
+    std::weak_ptr<int> alive = lifeToken;
+    loader.addJob ([this, read, done, gen, alive]
+    {
+        const auto picture = read();
+        MessageManager::callAsync ([this, picture, done, gen, alive]
+        {
+            if (alive.expired()) return;
+            --imageLoads;
+            if (gen == imageGeneration) done (picture);
+        });
+    });
+}
+
+void Model::loadBackgroundImage (const File& f)
+{
+    readImage ([f] { return ixi::BackImage::load (f); },
+               [this, f] (ixi::BackImage::Picture p)
+               {
+                   // the image that there was stays
+                   if (! p.ok()) { notifyToast ("Could not read \"" + f.getFileName() + "\" as an image (PNG or JPG).", true); return; }
+                   bgImage.path = f.getFullPathName();
+                   bgImage.name = f.getFileName();
+                   bgImage.data = {};
+                   bgImage.id = linkId (f);
+                   setImage (p);
+                   notifyToast ("Background image: \"" + f.getFileName() + "\". Amount and Fit are in SETTINGS.");
+               });
+}
+
+void Model::clearBackgroundImage()
+{
+    bgImage = {};
+    ++imageGeneration;
+    notifySettings();
+}
+
+void Model::setImageAmount (float a)
+{
+    bgImage.amount = jlimit (0.0f, 1.0f, a);
+    notifySettings();
+}
+
+void Model::setImageCrop (bool c)
+{
+    bgImage.crop = c;
+    notifySettings();
+}
+
+void Model::applySettingsJson (const var& g, bool withImage)
 {
     setParam ("masterVolume", (float) num (g["masterVolumeDb"], MIN_DB, MAX_DB, 0));
     setParam ("range", (float) num (g["range"], MIN_RANGE, MAX_RANGE, DEFAULT_RANGE));
@@ -797,7 +996,9 @@ void Model::applySettingsJson (const var& g)
     setParam ("scale", (float) scale);
     setParam ("pitchOn", g["pitchOn"].isVoid() || (bool) g["pitchOn"] ? 1.0f : 0.0f);
     setParam ("panOn", g["panOn"].isVoid() || (bool) g["panOn"] ? 1.0f : 0.0f);
-    applyLook (g);
+    setParam ("panFromMic", (bool) g["panFromMic"] ? 1.0f : 0.0f);   // older sessions and presets: off
+    setParam ("limiter", g["limiter"].isVoid() || (bool) g["limiter"] ? 1.0f : 0.0f);   // older sessions: on
+    applyLook (g, withImage);
 }
 
 bool Model::applySessionJson (const var& data, const File& sessionFile)
@@ -805,8 +1006,14 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     if (! data.isObject()) return false;
     if (data["app"].isString() && ! data["app"].toString().equalsIgnoreCase (SESSION_APP_ID)) return false;
     if (! data["boxes"].isArray()) return false;
-    if (restoringState) applyLook (data["settings"]);   // the parameters come from the APVTS part of the plugin state
-    else applySettingsJson (data["settings"]);
+    lookSessionFile = sessionFile;   // the background image is found like the samples
+    // without the `samples` key (a preset; saved sessions always write it) the user's sounds and background image stay
+    const bool keepSounds = ! data.hasProperty ("samples");
+    const bool withImage = ! keepSounds || data["settings"].hasProperty ("image");
+    if (restoringState) applyLook (data["settings"], withImage);   // the parameters come from the APVTS part of the plugin state
+    else applySettingsJson (data["settings"], withImage);
+    if (keepSounds && getSample (currentSampleId) == nullptr && ! library.empty()) currentSampleId = library.front()->id;
+    lastSessionSilent = keepSounds && library.empty();
 
     // sample index -> a library item, or a file to load, or missing
     Array<File> toLoad;
@@ -842,6 +1049,15 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         b.x = (float) num (v["x"], 0, 1, g.x);
         b.y = (float) num (v["y"], 0, 1, g.y);
         b.mute = (bool) v["mute"];
+        b.lockPan = (bool) v["lockPan"];
+        b.lockPitch = (bool) v["lockPitch"];
+        if (keepSounds)
+        {
+            // each box keeps its sound (also one still missing); one without any takes the current sound
+            if (getSample (b.sampleId) == nullptr && ! b.pending) b.sampleId = getSample (currentSampleId) != nullptr ? currentSampleId : 0;
+            boxChanged (b);
+            continue;
+        }
         b.sampleId = 0;
         b.pending.reset();
         const int idx = (int) num (v["sample"], -1, 1e6, -1);
@@ -901,14 +1117,29 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     if (! toLoad.isEmpty()) note << "loading " << toLoad.size() << " sample" << (toLoad.size() == 1 ? "" : "s");
     if (! missing.isEmpty()) note << (note.isEmpty() ? "" : String::fromUTF8 (" \xc2\xb7 ")) << "missing: " << missing.joinIntoString (", ")
                                   << " (load them and the boxes link automatically)";
+    if (missingImage.isNotEmpty())
+    {
+        note << (note.isEmpty() ? "" : String::fromUTF8 (" \xc2\xb7 ")) << "background image not found: " << missingImage;
+        if (restoringState) notifyToast ("Background image not found: \"" + missingImage + "\".", true);
+    }
     lastSessionNote = note;
+    lastSessionMisses = ! missing.isEmpty() || missingImage.isNotEmpty();
     return true;
 }
 
 String Model::selectSession (int index)
 {
     lastSessionNote = {};
+    lastSessionMisses = lastSessionSilent = false;
+    bool preset = false;
+    {
+        const ScopedLock sl (store.lock);
+        if (index >= 0 && index < (int) store.sessions.size()) preset = std::next (store.sessions.begin(), index)->second.preset;
+    }
     String msg = store.select (index);
+    if (lastSessionMisses) store.messageIsError = true;   // told by the note below
+    if (preset && msg.startsWith ("Session ")) msg = "Preset " + msg.fromFirstOccurrenceOf (" ", false, false);
+    if (lastSessionSilent) msg << (loadingJobs > 0 ? "" : " Load a sample to hear it.");
     if (lastSessionNote.isNotEmpty()) msg = msg.upToLastOccurrenceOf (".", false, false) + String::fromUTF8 (" \xc2\xb7 ") + lastSessionNote + ".";
     notifySessions();
     return msg;
@@ -927,6 +1158,8 @@ void Model::newSession()
     micCarried = false;
     setMic (0.5f, 0.5f);
     background = DEFAULT_BACKGROUND;
+    bgImage = {};
+    ++imageGeneration;
     guidesVisible = false;
     tooltipOn = true;
     {
@@ -949,6 +1182,8 @@ void Model::resetToDefault()
     setPlaying (wasPlaying);
     if (wasAuto) setAutoMove (false);
     background = DEFAULT_BACKGROUND;
+    bgImage = {};
+    ++imageGeneration;
     guidesVisible = false;
     tooltipOn = true;
     notifySettings();
@@ -957,13 +1192,58 @@ void Model::resetToDefault()
 }
 
 // ---------------------------------------------------------------- plugin state
+// The plugin state keeps each background image once, by its id, however many sessions of the list use it
+// (ixi guide §3): the sessions in the state carry the image without its data, and "images" holds the data.
+namespace
+{
+using ImageMap = std::map<String, String>;
+void takeImageData (const var& session, ImageMap& images)
+{
+    const var img = session["settings"]["image"];
+    if (auto* o = img.getDynamicObject())
+        if (img["data"].toString().isNotEmpty())
+        {
+            // sessions saved again since the images are linked have no id of their own
+            if (img["id"].toString().isEmpty()) o->setProperty ("id", copyId (img["data"].toString()));
+            images[img["id"].toString()] = img["data"].toString();
+            o->setProperty ("data", var());
+        }
+}
+void giveImageData (const var& session, const ImageMap& images)
+{
+    const var img = session["settings"]["image"];
+    if (auto* o = img.getDynamicObject())
+        if (img["data"].toString().isEmpty())
+            if (auto it = images.find (img["id"].toString()); it != images.end()) o->setProperty ("data", it->second);
+}
+}
+
 ValueTree Model::toValueTree() const
 {
     ValueTree v ("MODEL");
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
     v.setProperty ("recThreshold", recThresholdDb(), nullptr);
-    v.setProperty ("session", JSON::toString (toSessionJson(), true), nullptr);
+    for (int i = 0; i < kNumRecSources; ++i)   // SAMPLING settings are plugin state, not session data
+        v.setProperty ("recGain_" + String (kRecSourceIds[i]), recorder.gainDb[(size_t) i].load(), nullptr);
+    ImageMap images;
+    const var current = toSessionJson();
+    takeImageData (current, images);
+    v.setProperty ("session", JSON::toString (current, true), nullptr);
+    v.setProperty ("foldedCards", foldedCards, nullptr);
     store.toState (v);
+    if (v["sessions"].toString().contains ("data:image/"))
+    {
+        const var list = JSON::parse (v["sessions"].toString());
+        if (const auto* arr = list.getArray())
+            for (const auto& item : *arr) takeImageData (item["data"], images);
+        v.setProperty ("sessions", JSON::toString (list, true), nullptr);
+    }
+    if (! images.empty())
+    {
+        auto o = std::make_unique<DynamicObject>();
+        for (auto& [id, data] : images) o->setProperty (id, data);
+        v.setProperty ("images", JSON::toString (var (o.release()), true), nullptr);
+    }
     return v;
 }
 
@@ -976,10 +1256,28 @@ void Model::fromValueTree (const ValueTree& v)
         for (int i = 0; i < kNumRecSources; ++i) if (id == kRecSourceIds[i]) recorder.source = i;
     }
     recorder.thresholdDb = jlimit (kRecThresholdOff, 0.0f, (float) (double) v.getProperty ("recThreshold", kRecThresholdOff));
+    foldedCards = jlimit (0, 7, (int) v.getProperty ("foldedCards", 1 | 2));
+    for (int i = 0; i < kNumRecSources; ++i)
+        recorder.gainDb[(size_t) i] = jlimit (SampleRecorder::kMinGainDb, SampleRecorder::kMaxGainDb,
+                                              (float) (double) v.getProperty ("recGain_" + String (kRecSourceIds[i]), SampleRecorder::defaultGainDb (i)));
     notifyRecorder();
-    store.fromState (v);
+    ImageMap images;
+    const var imageList = JSON::parse (v["images"].toString());   // kept alive while it is read
+    if (auto* o = imageList.getDynamicObject())
+        for (auto& p : o->getProperties()) images[p.name.toString()] = p.value.toString();
+    if (images.empty()) store.fromState (v);
+    else
+    {
+        auto copy = v.createCopy();
+        const var list = JSON::parse (v["sessions"].toString());
+        if (const auto* arr = list.getArray())
+            for (const auto& item : *arr) giveImageData (item["data"], images);
+        copy.setProperty ("sessions", JSON::toString (list, true), nullptr);
+        store.fromState (copy);
+    }
     notifySessions();
     const var data = JSON::parse (v.getProperty ("session").toString());
+    giveImageData (data, images);
     if (data.isObject() && data["boxes"].isArray())
     {
         restoringState = true;

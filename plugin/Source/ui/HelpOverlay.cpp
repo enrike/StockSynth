@@ -10,16 +10,21 @@ const char* const HELP_TEXT = R"(THE IDEA
 StockSynth is a field of 16 sound boxes and a microphone. Every box plays a sample; the microphone listens to the boxes inside its circle, louder the nearer they are to its centre, and does not hear the ones outside. Move the microphone, move the boxes, or let the microphone wander by itself (Auto move): the music is what the microphone hears. Where a box is sets how it sounds: bottom <-> top = pitch (from the minimum to the maximum of the Pitch Range, -12 to +12 semitones by default), left <-> right = stereo pan.
 
 GET STARTED
-- Load a sample: Load Sample(s) in the BOXES card, or drop audio files on the window. With no box selected, every box without a sample takes it; with boxes selected, they take it.
+- Load a sample: Load Sample(s) in the BOXES card, or drop audio files on the window. With boxes selected, they take it; with none selected, every box takes it.
 - Press Play (top bar, or Space). StockSynth starts stopped.
 - Click the microphone (the cross) to pick it up: it follows the mouse and the boxes listen there. Click on empty space to put it down.
 
 BOXES
 - Click selects a box; Shift / Ctrl / Cmd + click adds or removes boxes; drag on empty space to box-select (with those keys it adds). Ctrl / Cmd + A selects all.
 - Drag a box to move it (the selected boxes move together, and stop at the edges of the field). Arrow keys move the selection (Shift: faster). With a pitch Grid, a dragged box sticks to it.
-- A box that enters the circle starts its sample from the beginning; one that leaves fades out. A sounding box is filled with the colour of its height; a silent one is white and faint. Selected boxes have a red border.
-- Sample (BOXES card): picking a sample gives it to the selected boxes. Under it: Load Sample(s); delete (click twice) removes the sample shown from the library and the boxes that play it go silent; delete all (click twice) empties the library. The files on disk are never touched.
-- Mute (or right-click a box): the box stays silent inside the circle; muted boxes show a diagonal.
+- A box that enters the circle starts its sample from the beginning; one that leaves fades out. A sounding box is filled with the colour of its height; a silent one is white and faint. Selected boxes have a blue frame.
+- The BOXES card acts on the selected boxes, or on every box when none is selected: its label says which (BOX 3, 3 BOXES, or ALL BOXES in amber).
+- Sample (BOXES card): picking a sample gives it to those boxes. Under it: Load Sample(s); delete (click twice) removes the sample shown from the library and the boxes that play it go silent; delete all (click twice) empties the library. The files on disk are never touched.
+- Right-click a box for its menu: mute, import sound, sound (the library), lock pan, lock pitch and stop / play. It acts on the selected boxes if that one is among them.
+- Drag a box onto another with the right button to copy its sound there; onto a selected box, every selected one gets it. Esc cancels.
+- Mute (or double-click a box): the box stays silent inside the circle; muted boxes show a diagonal.
+- Lock: PAN keeps the box from moving sideways, PITCH from moving up and down, with the mouse or the arrow keys. A box with one of them shows the arrow it can still follow; with both, a padlock. A line under PAN or PITCH: it is on in only some of the boxes. Sessions keep it.
+- The red line that crosses a sounding box is the playhead: where it is in its sample.
 - Hover over a box to see its sound, pitch, volume and pan (F switches this off).
 
 MICROPHONE
@@ -27,39 +32,50 @@ MICROPHONE
 - Auto move (A): the microphone wanders along random curves at a steady speed; it cannot be picked up while it moves. Turning it off leaves it where it is. Centre puts it back in the middle.
 
 SOUND
-- Mode, for every box (keys 1, 2, 3): Stutter restarts the sample 15 times a second (a buzz of its first moments); Gap loop plays the whole sample, a short gap, and again; Loop loops the whole sample without a gap.
-- The pitch follows a box while you move it (Pitch Range and Grid are in SETTINGS & SESSIONS). Pitch (X) off: every sample plays as it is.
+- Mode, for every box (keys 1, 2): Stutter restarts the sample 15 times a second (a buzz of its first moments); Loop loops the whole sample without a gap. Sessions made with the old Gap loop (a short gap between loops) still sound the same: neither button is lit then.
+- The pitch follows a box while you move it (Pitch Range and Grid are in SETTINGS). Pitch (X) off: every sample plays as it is.
 - Pan (P) off: every box in the centre.
+- Pan from microphone: off, the pan is the place of the box on the field (left to right). On, it is where the microphone hears it: a box on its right sounds on the right, and one straight above or below it, in the centre. The sounds turn around you as the microphone moves; with Auto move, by themselves.
 
 SAMPLING
 - Records a sound into the library. Source: Input 1, Input 2, Input 1+2 (stereo), StockSynth output (after the master Vol) or Input + StockSynth output. Inputs 1 and 2 make mono samples, the rest stereo.
 - The inputs are the ones chosen in Options > Audio/MIDI Settings. In a plugin the host has to give StockSynth an audio input (not every host does it for an instrument); StockSynth output can always be recorded. The input is never heard through StockSynth.
+- Gain (-24 to +24 dB, double-click: 0 dB) sets the level of what is recorded; each source keeps its own. The meter and Start at show the sound after it.
 - Start at (off when all the way left) waits until the sound reaches that level (the amber mark on the meter).
-- Sample (or R) starts, and again stops. Each recording is saved at once as Music/StockSynth/recordings/rec-001.wav, rec-002.wav... (32-bit float), added to the library and given to the selected boxes (or to the boxes without a sample). Recordings stop by themselves after 1 minute.
+- Sample (or R) starts, and again stops. Each recording is saved at once as Music/StockSynth/recordings/rec-001.wav, rec-002.wav... (32-bit float), added to the library and given to the selected boxes (or to every box when none is selected). Recordings stop by themselves after 1 minute, and, as Rec WAV, when the sample rate changes: what there was until then is saved.
 
-SETTINGS & SESSIONS, TOP BAR
-- Pitch Range sets the pitch at the bottom and top of the field (-36 to +36 st; double-click: +/-12).
+SESSIONS, SETTINGS, TOP BAR
+- SAMPLING, SESSIONS and SETTINGS fold: click their title line to open or close them. Closed, the line still shows the meter and the state, the session or the grid. R samples with SAMPLING closed too.
+- Pitch Range sets the pitch at the bottom and top of the field (-36 to +36 st; double-click: +/-12). Drag between its two thumbs to move the whole range, with its width unchanged.
 - Grid sets what a dragged box sticks to (pitch only): Off = free, Cents = the cent marks on the left, Scale = the notes of the chosen scale, Harmonic = the harmonic series of the lowest pitch of the range. With Scale and Harmonic every box also plays on the grid wherever it is (the scale's root is each sample's own pitch).
 - Background changes the field colour (the microphone turns light grey on dark colours); Guides (G) shows or hides the pitch lines and the pan centre; Info tooltip (F).
+- Limiter (on at first): when many boxes sound at once and the output goes over 0 dB, it turns the volume down for a moment instead of distorting. Under 0 dB the sound is the same. While it works, an amber label next to its name says how much it turns down (-9.8 dB); a lower Vol makes it go. The meters show what comes out after it, so with it on they never go over 0 dB. Everything comes out 3 ms late, with it on or off.
+- Image puts a picture of yours behind the field: a score, a graphic score, a map or a photo to play over (PNG or JPG; you can also drop it on the window). It is only seen, it never changes the sound. Amount mixes it with the background colour (35 % at first, double-click to go back); Fit: Stretch keeps each box on the same point of the image when the window changes, Crop keeps its proportions. The x removes it. Sessions link it like the samples (its path; if it moved, it is looked for next to the session file); G hides the guides, not the image.
 - Session: Save writes everything to a .json file (stocksynth-<sample>-<date>.json): the settings, the 16 boxes, the microphone and the list of samples. The audio itself is not copied: samples are found by their path or, if they moved, next to the .json file; missing ones are listed and link automatically once you load them.
 - Saved and imported sessions go to the menu (kept when you close StockSynth). Pick one to load it; pick the current one again to go back to how it was saved. Switching sessions never starts or stops Play. Import accepts several files (also dropped .json files): the first one is loaded. Sessions of other apps are refused. The x removes the selected session from the menu (the file stays).
+- The Session menu comes with four presets: 1 Calm, 2 Rhythm, 3 Melody and 4 Extreme. They have no sounds of their own: they use yours. Each box keeps the sound it has, one without any takes the current one; your background image stays too. With nothing loaded, load a sample to hear them.
 - new session (click twice): the boxes back in their grid with no sample, the microphone in the centre, default settings; the samples and the menu are kept. reset to default (click twice): every setting back to default; boxes, samples and sessions are kept.
 - The plugin state saved by your DAW includes the boxes, the microphone and the sample paths, which are reloaded automatically.
 - Top bar: Play / Stop; boxes sounding; L/R meters in dBFS with peak values (red above 0 dB, click to reset); master Vol; Rec WAV records the master output (24-bit stereo) to Music/StockSynth until you press Stop Rec.
+- The panel button (a frame with its right part apart) hides or shows the panel.
+- The full screen button (four corners; V or F11) leaves only the field, to play live, project or record video; the sound goes on. Esc, V or F11 come back; move the pointer to the top for "Exit Full Screen". In a plugin the field fills the plugin window.
 - Standalone app: Options only has the audio settings; use Session to save and load.
 
 SHORTCUTS
 Space ................. Play / stop
-1 / 2 / 3 ............. Mode: Stutter / Gap loop / Loop
+1 / 2 ................. Mode: Stutter / Loop
 Arrows (+Shift) ....... Move the selected boxes
 Ctrl / Cmd + A ........ Select all boxes
-Right click ........... Mute / unmute a box
+Double-click .......... Mute / unmute a box
+Right click ........... Menu of the box
+Right button + drag ... Copy the sound of a box to another
 A ..................... Auto move on / off
 P / X ................. Pan / pitch on or off
 F ..................... Info tooltip on / off
 G ..................... Show / hide guides
+V / F11 ............... Full screen: only the field (Esc, V or F11: back)
 R ..................... Sampling on / off
-Esc ................... Close this help / stop (Play off)
+Esc ................... One step back: cancel a drag, put the microphone down, close this help, leave full screen, select none (it never stops the sound)
 H / ? ................. This help
 
 StockSynth was first made by ixi software in 2004 (Macromedia Director); this is its JUCE version, by www.ixi-audio.net.

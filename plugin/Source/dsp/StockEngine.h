@@ -23,10 +23,26 @@
 #include <cstdint>
 #include <vector>
 
-#include "PitchGrid.h"
+#include "../ixi/snippets/PitchGrid.h"
 
 namespace stocksynth
 {
+
+// the pitch grid and its scales: the same file in every ixi app
+using ixi::PitchGrid;
+using ixi::kNumPitchGrids;
+using ixi::kPitchGridIds;
+using ixi::kPitchGridNames;
+using ixi::kScales;
+using ixi::kNumScales;
+using ixi::kDefaultScale;
+using ixi::pitchGridFromIndex;
+using ixi::clampScale;
+using ixi::forEachScaleNote;
+using ixi::harmonicCount;
+using ixi::harmonicSemitones;
+using ixi::quantisePitch;
+using ixi::pitchLabelStepCents;
 
 constexpr int NUM_BOXES = 16;          // as the original (decision 2)
 constexpr int MAX_SAMPLES = 512;       // sample library slots
@@ -38,6 +54,8 @@ constexpr float BOX_UNITS = 16.0f;     // box size
 constexpr float AUTO_SPEED = 100.0f;   // Auto move, units per second (original: 100 px/s)
 constexpr float AUTO_LOOPINESS = 10.0f;// Auto move, deviation from a straight path (original)
 constexpr float AUTO_MARGIN = 10.0f;   // Auto move stays this far from the edges
+
+constexpr float MIC_HEIGHT = 0.2f;     // Pan from the microphone: how far over the field it listens, as a part of Range (no jump when a box passes under it)
 
 constexpr double STUTTER_HZ = 15.0;    // Stutter: restarts per second (the original's frame rate)
 constexpr double GAP_S = 0.033;        // Gap loop: silence between two passes (the original's average gap)
@@ -57,6 +75,9 @@ enum class Mode { Stutter = 0, GapLoop = 1, Loop = 2 };
 constexpr int kNumModes = 3;
 inline constexpr const char* kModeIds[kNumModes]   = { "stutter", "gap", "loop" };
 inline constexpr const char* kModeNames[kNumModes] = { "Stutter", "Gap loop", "Loop" };
+/** The modes the app offers (panel, keys 1 and 2). Gap loop is not one of them (owner, Dec 2026): it stays in the engine and in
+    the host's list, so that the sessions and projects made with it sound the same. */
+inline constexpr Mode kOfferedModes[] = { Mode::Stutter, Mode::Loop };
 constexpr int kDefaultMode = 2;        // the original starts in mode 2 (looped)
 
 float dbToGain (float db) noexcept;
@@ -97,6 +118,7 @@ struct Params
     PitchGrid pitchGrid = PitchGrid::Off;
     int scale = kDefaultScale;
     bool pitchOn = true, panOn = true;
+    bool panFromMic = false;           // the pan is where the microphone hears the box, not its place on the field
     bool play = false;                 // Play / Stop (Space)
     bool autoMove = false;
 };
@@ -106,8 +128,9 @@ struct Status
 {
     std::atomic<float> micX { 0.5f }, micY { 0.5f };            // where the microphone is (also with Auto move)
     std::array<std::atomic<float>, NUM_BOXES> level {};         // 0..1: the box's gain now (drawing)
+    std::array<std::atomic<float>, NUM_BOXES> phase {};         // 0..1: where the box is in its sample, -1 = nowhere (drawing)
     std::atomic<int32_t> sounding { 0 };                        // boxes sounding now (top bar badge)
-    std::atomic<float> peakL { 0.0f }, peakR { 0.0f };          // max since the last read (post-master)
+    std::atomic<float> peakL { 0.0f }, peakR { 0.0f };          // max since the last read (what comes out, see meter())
     std::atomic<int32_t> retiredRefs { 0 };                     // voices still using retired samples
     std::atomic<int64_t> frames { 0 };                          // frames processed since prepare()
     std::array<std::atomic<uint32_t>, NUM_BOXES> starts {};     // +1 each time a box starts from the beginning (tests)
@@ -128,10 +151,14 @@ public:
     // --- audio thread ---
     void prepare (double sampleRate) noexcept;
     void process (float* outL, float* outR, int n, const Params& p) noexcept;
+    /** The L/R meters: call it with what goes out, after the limiter. R = nullptr: mono. */
+    void meter (const float* L, const float* R, int n) noexcept;
     void reset() noexcept;        // every voice silent at once (no fade)
 
     /** Pitch (semitones) of a box at height y (0..1) with these parameters. Shared with the UI. */
     static double pitchFor (float y, const Params& p) noexcept;
+    /** Pan (-1..1) of a box with the microphone at micX, micY. Shared with the UI. */
+    static float panFor (float x, float y, float micX, float micY, const Params& p) noexcept;
     /** Distance in units between two normalised points of a field with this aspect. */
     static float distance (float x0, float y0, float x1, float y1, float aspect) noexcept;
     /** Gain (0..1) of a box at distance d from the microphone with this radius: 1 at the centre, 0 at the edge. */
