@@ -187,6 +187,13 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 
 - Dragging between the two thumbs moves both, with the width unchanged: `ixi::ui::RangeSlider`.
 
+## A sound inside the app (guide §4, SYNC row 26; 2026-12-27)
+
+- `music_box`, the original's demo sample: chosen by the owner, who confirmed that it may be distributed. `plugin/Resources/music_box.flac`, 9.66 s, mono, 334 KB.
+- 6 dB lower than the original file (peak at -6 dBFS): with it in every box, the first Play stays at about -10 dBFS. No seam to prepare: Loop crossfades by itself.
+- As in Lauki: only at the first start (a state without it does not get it); in the sessions its path is `builtin:music_box`; deleted, it does not come back.
+  An older StockSynth says that it is missing.
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

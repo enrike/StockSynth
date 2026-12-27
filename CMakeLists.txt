@@ -68,7 +68,14 @@ set(STOCKSYNTH_SOURCES
 target_sources(StockSynth PRIVATE ${STOCKSYNTH_SOURCES} plugin/Source/StandaloneApp.cpp)
 target_include_directories(StockSynth PRIVATE plugin/Source)
 
-juce_add_binary_data(StockSynthAssets SOURCES plugin/Resources/ixi_logo.png
+# JUCE's FLAC decoder shifts negative values left (harmless): scripts/asan-build.sh would stop there, at the sound inside the app
+if(UNIX AND NOT APPLE)
+    get_target_property(STOCKSYNTH_JUCE_FORMATS juce::juce_audio_formats INTERFACE_SOURCES)
+    list(FILTER STOCKSYNTH_JUCE_FORMATS INCLUDE REGEX "juce_audio_formats\\.cpp$")
+    set_source_files_properties(${STOCKSYNTH_JUCE_FORMATS} PROPERTIES COMPILE_OPTIONS -fno-sanitize=shift)
+endif()
+
+juce_add_binary_data(StockSynthAssets SOURCES plugin/Resources/ixi_logo.png plugin/Resources/music_box.flac
     "presets/1 Calm.json" "presets/2 Rhythm.json" "presets/3 Melody.json" "presets/4 Extreme.json")
 
 set(STOCKSYNTH_DEFINITIONS

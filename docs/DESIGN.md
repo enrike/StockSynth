@@ -14,7 +14,7 @@ How the original's boxes, microphone and sound process (`docs/ORIGINAL.md`) fit 
 - Plugin type as Slicer (decision 14): **instrument** (`IS_SYNTH TRUE`, AU `aumu`), MIDI input declared and
   ignored for now; optional stereo input bus only for SAMPLING.
 - License GPL-3.0-or-later. Demo sample `music_box` (from the original, decision 15) in `plugin/tests/data/` for
-  tests and screenshots; nothing embedded in the binary (guide §4).
+  tests and screenshots; the same sound, 6 dB lower, is inside the binary for the first start (guide §4).
 
 ## 2. Geometry
 

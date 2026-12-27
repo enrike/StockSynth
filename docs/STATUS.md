@@ -1,6 +1,6 @@
 # Status (handoff between Claude sessions)
 
-Guide: b979edd (ixi-juce-guide `main`; missing: SYNC.md row 26 a sound inside).
+Guide: 30febfd (ixi-juce-guide `main`).
 
 Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md and docs/ORIGINAL.md.
 
@@ -8,8 +8,7 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
 
 - `main` has everything up to `limiter-reading` ([pull request 7](https://github.com/enrike/StockSynth/pull/7)): the owner tried it, all right; the full build passed on the three
   platforms. No version out of it yet: CMakeLists.txt still says 0.2.1.
-- Branch `next-version-7` (local). Next: the sound inside the app (SYNC row 26, guide §4). The owner: "ok el sonido que tiene", taken as `music_box`; still to confirm that it
-  may be distributed.
+- Branch `next-version-7` (local): the sound inside the app, `music_box` (SYNC row 26, guide §4). The owner has to try it: `HOME=/tmp/stocksynth-new ./StockSynth` opens it as the first time, with their settings untouched.
 
 ## Where things are (2026-12-14)
 

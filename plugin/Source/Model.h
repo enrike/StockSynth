@@ -233,6 +233,7 @@ public:
     bool applySessionJson (const juce::var& data, const juce::File& sessionFile);
     juce::String selectSession (int index);        // applies a stored session; returns the toast message (an error: store.messageIsError)
     juce::String lastSessionNote;
+    static bool isBuiltIn (const juce::String& path);   // the sound inside the app: "builtin:music_box"
     juce::String currentSampleName() const;
     void newSession();
     void resetToDefault();
@@ -254,6 +255,8 @@ private:
     void timerCallback() override;
     void resetBoxes();                             // the grid, no samples, no mute
     enum class LoadKind { Restore, User, Recording };
+    SampleItem* addBuiltInSound();                // the one there is, or a new one; nullptr: no room
+    int removeSample (int sampleId);              // without telling anybody; the boxes that had it
     bool recordingCut = false;                    // the recording being loaded ended because the sample rate changed
     void loadFilesAsync (juce::Array<juce::File> files, LoadKind kind, juce::String activePath = {});
     void onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, const juce::String& activePath,

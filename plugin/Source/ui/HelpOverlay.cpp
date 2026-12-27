@@ -10,7 +10,8 @@ const char* const HELP_TEXT = R"(THE IDEA
 StockSynth is a field of 16 sound boxes and a microphone. Every box plays a sample; the microphone listens to the boxes inside its circle, louder the nearer they are to its centre, and does not hear the ones outside. Move the microphone, move the boxes, or let the microphone wander by itself (Auto move): the music is what the microphone hears. Where a box is sets how it sounds: bottom <-> top = pitch (from the minimum to the maximum of the Pitch Range, -12 to +12 semitones by default), left <-> right = stereo pan.
 
 GET STARTED
-- Load a sample: Load Sample(s) in the BOXES card, or drop audio files on the window. With boxes selected, they take it; with none selected, every box takes it.
+- The first time, every box has the sound that comes with the app, music_box: press Play and it sounds. It is a sample like any other, and delete removes it for good.
+- Load your own: Load Sample(s) in the BOXES card, or drop audio files on the window. With boxes selected, they take it; with none selected, every box takes it.
 - Press Play (top bar, or Space). StockSynth starts stopped.
 - Click the microphone (the cross) to pick it up: it follows the mouse and the boxes listen there. Click on empty space to put it down.
 
