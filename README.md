@@ -26,7 +26,8 @@ app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
   the radius; **Auto move** (A) lets the microphone wander by itself along random curves, so the field plays alone.
   With **Pan from microphone** on (off by default), the pan is the side of the microphone where each box is, instead of its
   place on the field: the sounds turn around you as the microphone moves.
-- **Play / Stop** (Space) in the top bar: StockSynth starts stopped.
+- **Play / Stop** (Space) in the top bar: StockSynth starts stopped. The first time, every box has the sound that comes with the
+  app, `music_box`, from the original StockSynth.
 - **Mode**, for every box: **Stutter** restarts the sample 15 times a second, **Loop** loops it seamlessly
   (keys 1, 2).
 - **Pitch Grid.** Off, Cents, Scale or Harmonic, as in Slicer, Lauki and SpinDrum: a dragged box sticks to the

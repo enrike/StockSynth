@@ -187,6 +187,19 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 
 - Dragging between the two thumbs moves both, with the width unchanged: `ixi::ui::RangeSlider`.
 
+## A sound inside the app (guide §4, SYNC row 26; 2026-12-27)
+
+- `music_box`, the original's demo sample: chosen by the owner, who confirmed that it may be distributed. `plugin/Resources/music_box.flac`, 9.66 s, mono, 334 KB.
+- 6 dB lower than the original file (peak at -6 dBFS): with it in every box, the first Play stays at about -10 dBFS. No seam to prepare: Loop crossfades by itself.
+- As in Lauki: only at the first start (a state without it does not get it); in the sessions its path is `builtin:music_box`; deleted, it does not come back.
+  An older StockSynth says that it is missing.
+
+## The sound card on Linux (guide 60355c8, SYNC row 35; found by the owner, 2026-12-27)
+
+- The card of the first start was saved as if the user had chosen it. Now the app follows the system's default one at every start, until the user chooses another in
+  Audio/MIDI Settings. An install of before keeps the card that it has saved.
+- The input is the default microphone, and none if there is no microphone: never what the computer plays. Code: `ixi/standalone/SystemSoundCard.h`.
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

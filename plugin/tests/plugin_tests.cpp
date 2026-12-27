@@ -110,11 +110,56 @@ struct Runner : private Timer
         proc->prepareToPlay (48000, 512);
         proc->model.recordingsDir = dir.getChildFile ("recordings");
         proc->recordDir = dir.getChildFile ("rec");
+        builtInSound();
+        proc->model.deleteAllSamples();   // the tests bring their own
         proc->model.addListener (&toasts);
         editor.reset (static_cast<StockSynthEditor*> (proc->createEditor()));
         editor->setSize (1280, 960);
         proc->model.importAudioFiles ({ tone, musicBox });
         startTimer (20);
+    }
+
+    /** The sound inside the app (ixi guide §4, SYNC row 26). */
+    void builtInSound()
+    {
+        auto& m = proc->model;
+        auto everyBox = [] (Model& mm, int id) { return std::all_of (mm.boxes.begin(), mm.boxes.end(), [id] (auto& b) { return b.sampleId == id && ! b.pending; }); };
+        auto has = [] (Model& mm) { return std::any_of (mm.library.begin(), mm.library.end(), [] (auto& s) { return Model::isBuiltIn (s->path); }); };
+        check (m.library.size() == 1 && m.library[0]->name == "music_box" && Model::isBuiltIn (m.library[0]->path) && everyBox (m, m.library[0]->id)
+               && m.currentSampleId == m.library[0]->id, "first start: the sound inside the app, in every box");
+        check (! m.isPlaying() && render (20, *proc) < 1.0e-9f, "stopped, as always");
+        m.setPlaying (true);
+        float peak = 0;
+        for (int k = 0; k < 900; ++k) { render (1, *proc); peak = std::max ({ peak, buf.getMagnitude (0, 512), }); }
+        check (peak > 0.1f && peak < 0.5f, "Play: it sounds, at a moderate level (" + String (Decibels::gainToDecibels (peak), 1) + " dB)");
+        m.setPlaying (false);
+        render (20, *proc);
+        const var session = JSON::parse (JSON::toString (m.toSessionJson()));
+        check (session["samples"][0]["path"].toString() == "builtin:music_box" && session["samples"][0]["name"].toString() == "music_box", "a session writes it as built in");
+        MemoryBlock with, without;
+        proc->getStateInformation (with);
+        m.deleteAllSamples();
+        check (! has (m), "it can be deleted");
+        proc->getStateInformation (without);
+        m.setPlaying (true);
+        render (4, *proc);
+        m.setPlaying (false);
+        check (! has (m), "and it does not come back");
+        {
+            StockSynthProcessor other;
+            other.setStateInformation (without.getData(), (int) without.getSize());
+            check (! has (other.model) && other.model.library.empty() && everyBox (other.model, 0), "opened again after deleting it, or with a state from before it: not there");
+            other.setStateInformation (with.getData(), (int) with.getSize());
+            check (other.model.library.size() == 1 && has (other.model) && everyBox (other.model, other.model.library[0]->id), "a state with it: found in the app, with no file");
+        }
+        check (m.applySessionJson (session, {}) && has (m) && everyBox (m, m.library[0]->id) && ! m.isLoading(), "a session with it: found in the app");
+        {
+            // an older version, or another app, sees a path that is no file: like this one, that is not known here either
+            StockSynthProcessor other;
+            const var odd = JSON::parse (JSON::toString (session).replace ("builtin:music_box", "builtin:another"));
+            other.model.deleteAllSamples();
+            check (other.model.applySessionJson (odd, {}) && other.model.library.empty() && other.model.boxes[0].pending.has_value(), "one that it does not know: missing, and it does not fail");
+        }
     }
 
     bool waitFor (bool cond, const String& what)
@@ -1160,6 +1205,7 @@ struct Runner : private Timer
                 proc4 = std::make_unique<StockSynthProcessor>();
                 proc4->prepareToPlay (48000, 512);
                 auto& m4 = proc4->model;
+                m4.deleteAllSamples();   // nothing loaded
                 m4.addListener (&toasts);
                 check (m4.store.displayNames() == StringArray { "1 Calm", "2 Rhythm", "3 Melody", "4 Extreme" } && m4.store.selectedIndex() < 0,
                        "a new app: the four presets, none selected");
@@ -1470,6 +1516,7 @@ struct Runner : private Timer
                 lay.outputBuses.add (AudioChannelSet::mono());
                 check (proc3->setBusesLayout (lay), "stereo in, mono out accepted");
                 proc3->prepareToPlay (48000, 512);
+                proc3->model.deleteAllSamples();
                 proc3->model.selectOnly (0);
                 proc3->model.importAudioFiles ({ tone });
                 // a file claiming more than 30 minutes is refused with a toast (1 kHz, 31 min: a small file)

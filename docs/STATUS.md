@@ -1,8 +1,18 @@
 # Status (handoff between Claude sessions)
 
-Guide: b979edd (ixi-juce-guide `main`; missing: SYNC.md row 26 a sound inside).
+Guide: 60355c8 (ixi-juce-guide `main`).
 
 Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md and docs/ORIGINAL.md.
+
+## Now (2026-12-27)
+
+- `main` has everything up to `limiter-reading` ([pull request 7](https://github.com/enrike/StockSynth/pull/7)): the owner tried it, all right; the full build passed on the three
+  platforms. No version out of it yet: CMakeLists.txt still says 0.2.1.
+- Branch `next-version-7` (on GitHub): the sound inside the app, `music_box` (SYNC row 26), and the system's sound card and microphone on Linux until the user chooses (row 35).
+  The owner tried it: all right, and asked for the merge. Full build of 80698ac on the three platforms: run 52092550265. If it passed and `main` does not have the branch yet,
+  merge it (the only commit after it is this note).
+- Then, when the owner asks: version 0.3.0 (proposed, not confirmed): the number in CMakeLists.txt on a branch, full build, merge, and the owner makes the tag. In the Release
+  notes: the new scales move the automation of `Scale` recorded in a DAW.
 
 ## Where things are (2026-12-14)
 
@@ -88,9 +98,8 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
 ## Owner's notes of 25 Dec 2026: done
 
 Playhead, text under Mode, Lock, Select all / none and Gap loop, and copying a sound with a right-button drag: on branch `box-lock-playhead` (on `session-presets`), see DECISIONS.md. The
-owner is trying it (the playhead: seen in Loop, it hardly moves in Stutter). The sound card (it opened the laptop's one, not the USB one): solved by choosing the USB one in Options > Audio/MIDI Settings, it
-stays. The code is the same in every app: with JACK / PipeWire, `preferJack` saves the first card of the list at the first start as if
-the user had chosen it. Whether to propose changing that for the guide is for the owner.
+owner is trying it (the playhead: seen in Loop, it hardly moves in Stutter). The sound card (it opened the laptop's one, not the USB one):
+the owner chose the USB one and it stays; the cause is fixed on `next-version-7` with the guide's `SystemSoundCard.h`.
 
 ## The owner tried part 1 (26 Dec 2026, told by the guide session)
 
