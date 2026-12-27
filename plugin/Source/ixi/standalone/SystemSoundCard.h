@@ -13,8 +13,12 @@ namespace ixi
     Helvum or Carla. PipeWire gives the default device of the system first in the list, and JUCE takes the first one. That one was saved as if the user had
     chosen it, so the app stayed for ever with the card that was the default that day (found by the owner in StockSynth, Dec 2026). Now what the app sets by
     itself is saved apart too: while the setup is still that one, each start takes the default of that moment. Another device or other channels in
-    Audio/MIDI Settings make it the user's, and it is not touched any more. No server: ALSA, as JUCE does. */
-inline void useSystemSoundCard (juce::AudioDeviceManager& dm, juce::PropertiesFile& settings)
+    Audio/MIDI Settings make it the user's, and it is not touched any more. No server: ALSA, as JUCE does.
+
+    The input is the default microphone. JACK's list of sources has too what the computer plays (monitors, other apps, and this app's own ALSA client, which
+    JUCE has just opened): only devices that capture count, and with none there is no input. `numInputs`: those that the app declares, 0 for
+    an app without inputs. */
+inline void useSystemSoundCard (juce::AudioDeviceManager& dm, juce::PropertiesFile& settings, int numInputs)
 {
     const bool first = ! settings.getBoolValue ("jackChecked", false);
     const auto saved = settings.getXmlValue ("audioSetup"), ours = settings.getXmlValue ("audioSetupByApp");
@@ -32,14 +36,24 @@ inline void useSystemSoundCard (juce::AudioDeviceManager& dm, juce::PropertiesFi
     {
         if (type->getTypeName() != "JACK") continue;
         type->scanForDevices();   // never starts a server
-        const auto outs = type->getDeviceNames (false), ins = type->getDeviceNames (true);
-        if (outs.isEmpty()) break;
+        // The first device of the list with ports of that name: "playback_FL" / "capture_FL" in PipeWire, "playback_1" / "capture_1" in jackd.
+        auto firstWith = [type] (bool input, const char* port)
+        {
+            for (const auto& name : type->getDeviceNames (input))
+                if (const std::unique_ptr<juce::AudioIODevice> d { type->createDevice (input ? juce::String() : name, input ? name : juce::String()) })
+                    for (const auto& channel : input ? d->getInputChannelNames() : d->getOutputChannelNames())
+                        if (channel.startsWith (port)) return name;
+            return juce::String();
+        };
+        if (type->getDeviceNames (false).isEmpty()) break;
+        auto out = firstWith (false, "playback_");
+        if (out.isEmpty()) out = type->getDeviceNames (false)[0];
+        const auto in = numInputs > 0 ? firstWith (true, "capture_") : juce::String();
         const bool already = dm.getCurrentAudioDeviceType() == "JACK";
         if (! already) dm.setCurrentAudioDeviceType ("JACK", true);
         auto setup = dm.getAudioDeviceSetup();
-        const auto in = setup.inputDeviceName.isEmpty() || ins.isEmpty() ? juce::String() : ins[0];   // empty: an app without inputs
-        if (! first && already && dm.getCurrentAudioDevice() != nullptr && setup.outputDeviceName == outs[0] && setup.inputDeviceName == in) break;
-        setup.outputDeviceName = outs[0];
+        if (! first && already && dm.getCurrentAudioDevice() != nullptr && setup.outputDeviceName == out && setup.inputDeviceName == in) break;
+        setup.outputDeviceName = out;
         setup.inputDeviceName = in;
         setup.useDefaultInputChannels = setup.useDefaultOutputChannels = true;
         dm.setAudioDeviceSetup (setup, true);

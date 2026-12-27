@@ -194,10 +194,11 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - As in Lauki: only at the first start (a state without it does not get it); in the sessions its path is `builtin:music_box`; deleted, it does not come back.
   An older StockSynth says that it is missing.
 
-## The sound card on Linux (guide 1615ebf, SYNC row 35; found by the owner, 2026-12-27)
+## The sound card on Linux (guide 60355c8, SYNC row 35; found by the owner, 2026-12-27)
 
 - The card of the first start was saved as if the user had chosen it. Now the app follows the system's default one at every start, until the user chooses another in
-  Audio/MIDI Settings. An install of before keeps the card that it has saved. Code: `ixi/standalone/SystemSoundCard.h`.
+  Audio/MIDI Settings. An install of before keeps the card that it has saved.
+- The input is the default microphone, and none if there is no microphone: never what the computer plays. Code: `ixi/standalone/SystemSoundCard.h`.
 
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 

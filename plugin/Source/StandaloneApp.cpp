@@ -120,7 +120,10 @@ private:
         auto holder = std::make_unique<juce::StandalonePluginHolder> (settings, false, juce::String{},
                                                                       nullptr, channelConfig, false);
        #if JUCE_LINUX && JUCE_JACK
-        ixi::useSystemSoundCard (holder->deviceManager, *settings);   // the default card of the system, until the user chooses one
+        // The default card and microphone of the system, until the user chooses. The inputs the app declares: opened without a microphone, JUCE has already set the
+        // processor to none (getNumInputChannels() is 0) and the microphone would never come back.
+        const auto* inputBus = holder->processor->getBus (true, 0);
+        ixi::useSystemSoundCard (holder->deviceManager, *settings, inputBus != nullptr ? inputBus->getDefaultLayout().size() : 0);
        #endif
         // Apps whose input never reaches the output (no feedback loop) can keep it open:
         holder->getMuteInputValue().setValue (false);   // StockSynth: the input only feeds the SAMPLING card
