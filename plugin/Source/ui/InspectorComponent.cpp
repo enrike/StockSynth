@@ -322,7 +322,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     if (model.takeLimiterDb != nullptr) model.takeLimiterDb();   // what it did before the window was open says nothing
     limiterBadge.setTooltip ("The limiter is working: this is how much it turns the output down. Lower Vol, or take boxes away from the microphone, and it goes");
     limiterRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("limiter", on ? 1.0f : 0.0f); syncParams(); };
-    initRow (infoRow, "Info tooltip (F)", "Hovering a box shows its sound, pitch, volume and pan");
+    initRow (infoRow, "Info tooltip (F)", "Hovering a box shows its sound, pitch, detune, volume and pan");
     infoRow.seg.onChange = [this] (bool on) { if (! updating) { model.tooltipOn = on; model.notifySettings(); } };
     add ({ &sessionRow });
     sessionRow.onSelect = [this] (int i) { const auto msg = model.selectSession (i); model.notifyToast (msg, model.store.messageIsError); };

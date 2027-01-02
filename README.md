@@ -16,7 +16,8 @@ app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
 ### How it works
 
 - **Boxes.** 16 boxes, each with a sample. Left / right is the stereo pan, bottom / top the pitch (within the
-  Pitch Range, −12…+12 semitones by default); the pitch follows a box while you drag it. Click selects, drag moves
+  Pitch Range, −12…+12 semitones by default); the pitch follows a box while you drag it, and high sounds play without
+  aliasing. Click selects, drag moves
   (the selected boxes move together), double-click mutes, right-click opens its menu; dragging a box onto another with the right button
   copies its sound there (with Shift, its detune too). **Detune** (up to ±100 cents) moves the pitch of a box at random: another one at each
   repetition in Loop, wandering slowly in Stutter. **Lock** keeps a box in its pan, in

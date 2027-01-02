@@ -22,12 +22,12 @@ BOXES
 - The BOXES card acts on the selected boxes, or on every box when none is selected: its label says which (BOX 3, 3 BOXES, or ALL BOXES in amber).
 - Sample (BOXES card): picking a sample gives it to those boxes. Under it: Load Sample(s); delete (click twice) removes the sample shown from the library and the boxes that play it go silent; delete all (click twice) empties the library. The files on disk are never touched.
 - Right-click a box for its menu: mute, import sound, sound (the library), lock pan, lock pitch and stop / play. It acts on the selected boxes if that one is among them.
-- Drag a box onto another with the right button to copy its sound there; onto a selected box, every selected one gets it. With Shift, copy all: its detune too. Esc cancels.
-- Detune (BOXES card, up to +/-100 cents; double-click: off): moves the pitch of the box at random around its place. In Loop, another detune every time it starts and at every repetition (so it lasts a little more or less); in Stutter it wanders slowly, each box on its own, and boxes at the same height sound like a choir. It comes after the Grid. Nothing with Pitch off. Sessions keep it.
+- Drag a box onto another with the right button to copy its sound there; onto a selected box, every selected one gets it. With Shift, copy all: its detune too. The label next to the pointer says which. From a box with no sound it is always copy all, and leaves the other one with no sound. Esc cancels.
+- Detune (BOXES card; off at first, up to +/-100 cents, a semitone; double-click: off): moves the pitch of the box at random around its place. In Loop, another detune every time it starts and at every repetition (so each one lasts a little more or less); in Stutter it wanders slowly. Each box goes on its own, so several at the same height sound like a choir. It comes after the Grid, so the notes of a scale leave their place too. It does nothing with Pitch off. mixed: the boxes have different ones. Sessions keep it.
 - Mute (or double-click a box): the box stays silent inside the circle; muted boxes show a diagonal.
 - Lock: PAN keeps the box from moving sideways, PITCH from moving up and down, with the mouse or the arrow keys. A box with one of them shows the arrow it can still follow; with both, a padlock. A line under PAN or PITCH: it is on in only some of the boxes. Sessions keep it.
 - The red line that crosses a sounding box is the playhead: where it is in its sample.
-- Hover over a box to see its sound, pitch, volume and pan (F switches this off).
+- Hover over a box to see its sound, pitch, detune, volume and pan (F switches this off).
 
 MICROPHONE
 - Range: the radius of the circle (60 to 254). In the centre a box plays at full volume; at the edge, at none.
@@ -37,6 +37,7 @@ SOUND
 - Mode, for every box (keys 1, 2): Stutter restarts the sample 15 times a second (a buzz of its first moments); Loop loops the whole sample without a gap. Sessions made with the old Gap loop (a short gap between loops) still sound the same: neither button is lit then.
 - Random start, only in Stutter: each restart is at a random point of the sound, another one for each box, instead of always at its beginning. It keeps away from the silent parts.
 - The pitch follows a box while you move it (Pitch Range and Grid are in SETTINGS). Pitch (X) off: every sample plays as it is.
+- Sounds are clean however high they play (no false tones, or aliasing). For this each sound takes up to twice the memory, and high boxes use more of the processor than low ones.
 - Pan (P) off: every box in the centre.
 - Pan from microphone: off, the pan is the place of the box on the field (left to right). On, it is where the microphone hears it: a box on its right sounds on the right, and one straight above or below it, in the centre. The sounds turn around you as the microphone moves; with Auto move, by themselves.
 
