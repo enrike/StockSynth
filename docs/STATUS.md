@@ -16,6 +16,11 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
 - Then part B, the sound engine, with the session's effort on high (the owner changes it), and not before they say so: row 42, `CleanReader.h` (measure the CPU with every box at its
   highest pitch, and tell the owner before going on if it is a lot); and a Detune per box, which the owner has not decided: bring a proposal, above all for Stutter.
 
+- Also in part B, decided by the owner (2 Jan 2027): **`Random start`**, a switch in SOUND that is enabled only while the Mode is Stutter (greyed out in Loop). On: at each restart (15 times a
+  second) every box jumps to a random point of its sound, each box its own, instead of always playing the first 66 ms. Proposed with it: off at first, and in sessions, presets and states
+  without it, so that they sound the same; a parameter of its own, the last in the list (a third mode would move the automation of `mode`); no click at the jumps; keep away from the
+  silent parts of a sound. The size of the piece stays at 66 ms for now. It goes together with what the Detune does in Stutter. Tell the guide session.
+
 ## Where things are (2026-12-14)
 
 - Port of StockSynth (ixi software, Macromedia Director 8.5, 2004) to JUCE following
