@@ -98,9 +98,10 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
   - **SOUND**: Mode (Stutter | Loop); Pitch on / off; Pan on / off; Pan from microphone on / off.
   - **SAMPLING** (guide, R), **SESSIONS** (the Session rows), **SETTINGS** (guide order: Pitch Range (min / max,
     default -12 to +12 st) + Grid + Scale; Background (colour swatch, hex in its tooltip) | Hide Guides;
-    Limiter on / off, with how much it turns down while it works; Info tooltip on / off; Image + Amount + Fit (background image, guide §3); reset to default). These three fold (guide §3): a click on the title line; closed, SAMPLING
-    keeps its meter and state, SESSIONS the session's name, SETTINGS the grid or scale. First time SAMPLING and
-    SESSIONS closed; then as left (`foldedCards` in the plugin state, not in the session files).
+    Limiter on / off, with how much it turns down while it works; Info tooltip on / off; Image + Amount + Fit (background image, guide §3); reset to default). 
+  - The cards move (the bar at the top) and all fold (guide §3, `CardStack.h`): a click on the title line, or a double-click on the bar. Closed, BOXES says which
+    ones, MICROPHONE and SOUND their state and Mode, SAMPLING its meter and state, SESSIONS the session's name, SETTINGS the grid or scale. First time SAMPLING and
+    SESSIONS closed; then as left (`foldedCards`, `cardOrder` in the plugin state, not in the session files).
 - **Mouse** (original): click a box = select (Shift adds), drag = move (the group if several are selected); drag on
   empty space = box selection; double-click a box = mute; right click = its menu (mute, import sound…, sound ▸, lock pan, lock pitch, stop / play);
   drag it with the right button onto another box = copy its sound there; click the microphone = pick it up, next click on empty
@@ -116,7 +117,8 @@ Guide §5: JSON with `"app": "StockSynth"`, schema version, settings, samples (p
 sample, mute, `lockPan` / `lockPitch` when on) and the microphone (position, auto move). Name `stocksynth-<sample>-<date>.json`. Switching never
 starts or stops play; the boxes are moved and their sounds follow (a box whose sample changes restarts).
 `new session` puts the boxes back in the 4 × 4 grid with no sample and the microphone in the centre (keeps the
-library); `reset to default` resets the settings only.
+library); `reset to default` resets the settings, and the panel's cards.
+`save with sounds`: the same session and its files in one `<name>.ixisession` (guide §5, `SessionPackage.h`).
 
 ## 7. Tests (as SpinDrum / Lauki)
 

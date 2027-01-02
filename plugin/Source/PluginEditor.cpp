@@ -37,6 +37,7 @@ StockSynthEditor::StockSynthEditor (StockSynthProcessor& p)
     c.onLoadImage = [this] { chooseImage(); };
     c.onSaveSession = [this] { saveSession(); };
     c.onImportSession = [this] { importSession(); };
+    c.sessionRow.setSaveWithSounds ([this] { saveWithSounds(); });
     proc.model.addListener (this);
 
     setWantsKeyboardFocus (true);
@@ -70,7 +71,7 @@ void StockSynthEditor::paintOverChildren (Graphics& g)
     g.fillAll (Colour (0xe6e5e7eb));
     g.setColour (ixi::ui::slate900);
     g.setFont (ixi::ui::sans (18.0f));
-    g.drawText ("Drop audio files or .json sessions", getLocalBounds(), Justification::centred);
+    g.drawText ("Drop audio files or sessions", getLocalBounds(), Justification::centred);
 }
 
 void StockSynthEditor::resized()
@@ -108,6 +109,7 @@ void StockSynthEditor::setFullScreenMode (bool on)
 {
     if (on == fullScreen) return;
     fullScreen = on;   // not saved: the app always opens with its controls
+    inspector.content.cancelCardDrag();
     topBar.setVisible (! on);
     inspector.setVisible (! on && inspectorVisible);
     exitFullBtn.setVisible (false);
@@ -167,7 +169,7 @@ bool StockSynthEditor::keyPressed (const KeyPress& k)
         // guide §3 "Esc never stops the sound": each press does one thing, the first that applies
         if (escDown) return true;                // held down: it does not go on to the next one
         escDown = true;
-        if (field.cancelDrag()) return true;
+        if (field.cancelDrag() || inspector.content.cancelCardDrag()) return true;
         if (Desktop::getInstance().getMainMouseSource().isDragging()) return true;   // a slider in use: the boxes it acts on stay
         if (model.micCarried) { const auto m = model.micPosition(); model.putDownMic (m.x, m.y); return true; }
         if (help.isVisible()) { help.setVisible (false); return true; }
@@ -250,7 +252,7 @@ bool StockSynthEditor::keyPressed (const KeyPress& k)
 bool StockSynthEditor::isInterestedInFileDrag (const StringArray& files)
 {
     for (auto& f : files)
-        if (File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm;png;jpg;jpeg") || File (f).isDirectory()) return true;
+        if (File (f).hasFileExtension ("json;ixisession;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm;png;jpg;jpeg") || File (f).isDirectory()) return true;
     return false;
 }
 
@@ -292,7 +294,7 @@ void StockSynthEditor::openFiles (const Array<File>& files)
     for (auto& f : files)
     {
         if (f.hasFileExtension (ixi::BackImage::kExtensions)) { if (image == File()) image = f; }   // the background image
-        else (f.hasFileExtension ("json") ? sessions : audio).add (f);
+        else (ixi::SessionStore::isSessionFile (f) ? sessions : audio).add (f);
     }
     if (! sessions.isEmpty())
     {
@@ -338,6 +340,17 @@ void StockSynthEditor::saveSession()
         if (safe == nullptr) return;
         safe->proc.model.notifySessions();
         safe->proc.model.notifyToast (msg, safe->proc.model.store.messageIsError);
+    });
+}
+
+void StockSynthEditor::saveWithSounds()
+{
+    SafePointer<StockSynthEditor> safe (this);
+    auto& model = proc.model;   // the store is in it: it outlives the window
+    model.store.saveWithSoundsDialog (chooser, lastSessionDir, model.currentSampleName(), [safe, &model] (const String& msg)   // twice: as it begins and as it ends
+    {
+        model.notifySessions();
+        if (safe != nullptr) model.notifyToast (msg, model.store.messageIsError);
     });
 }
 

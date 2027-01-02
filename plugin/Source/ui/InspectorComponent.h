@@ -1,5 +1,5 @@
 // StockSynth — right panel in cards: BOXES, MICROPHONE, SOUND, SAMPLING, SESSIONS, SETTINGS (docs/DESIGN.md §5);
-// the last three fold (ixi guide §3, "Cards that fold").
+// the user moves and folds them (ixi guide §3, "Cards that move").
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -7,6 +7,7 @@
 #include "../Model.h"
 #include "../ixi/look/IxiUiKit.h"
 #include "../ixi/session/SessionRow.h"
+#include "../ixi/ui/CardStack.h"
 
 namespace stocksynth
 {
@@ -113,10 +114,15 @@ public:
     std::function<void()> onToggleGuides, onLoadSamples, onSaveSession, onImportSession, onLoadImage;
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics& g) override { cards.paintOver (g); }
     void resized() override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
 
+    bool cancelCardDrag() { return cards.cancelDrag(); }
+
     // for the tests
+    ixi::ui::CardStack& getCards() { return cards; }
+    juce::String soundBadgeText() const { return soundBadge.isVisible() ? soundBadge.getText() : juce::String(); }
     juce::String scopeText() const { return boxesBadge.getText(); }
     bool scopeIsAll() const { return boxesAll; }
     bool muteMixed() const { return muteRow.seg.isMixed(); }
@@ -155,7 +161,6 @@ private:
     };
 
     // BOXES
-    ixi::ui::Heading boxesHead { "Boxes" };
     ixi::ui::Badge boxesBadge;
     Txt sampleLbl, lockLbl { ixi::ui::sans (11.0f), ixi::ui::slate700 };
     Btn loadBtn { "Load Sample(s)", Btn::dark(), 11.0f };
@@ -163,7 +168,6 @@ private:
     ToggleRow muteRow { juce::Colour (0xffbe123c) };
 
     // MICROPHONE
-    ixi::ui::Heading micHead { "Microphone" };
     ixi::ui::Badge micBadge;
     Txt rangeLbl, rangeVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     juce::Slider rangeSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
@@ -171,7 +175,7 @@ private:
     Btn centreBtn { "Centre", Btn::normal(), 11.0f }, pickBtn { "Pick up", Btn::normal(), 11.0f };
 
     // SOUND
-    ixi::ui::Heading soundHead { "Sound" };
+    ixi::ui::Badge soundBadge;         // the Mode, shown while the card is closed
     Txt modeLbl;
     Txt pitchLbl, pitchVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight }, pitchScale;
     ixi::ui::RangeSlider pitchRange;
@@ -202,10 +206,11 @@ private:
     bool shownImage = false;
     void showImageRows();
 
-    enum Fold { foldSampling = 1, foldSessions = 2, foldSettings = 4 };
-    ixi::ui::FoldHead samplingFold { "Sampling" }, sessionsFold { "Sessions" }, settingsFold { "Settings" };
+    enum Fold { foldSampling = 1, foldSessions = 2, foldSettings = 4, foldBoxes = 8, foldMic = 16, foldSound = 32 };
+    ixi::ui::FoldHead boxesFold { "Boxes" }, micFold { "Microphone" }, soundFold { "Sound" }, samplingFold { "Sampling" }, sessionsFold { "Sessions" }, settingsFold { "Settings" };
     bool boxesAll = true;
     int shownFolded = -1;
+    juce::StringArray shownOrder;
     void applyFolds();
     void syncFoldBadges();
 public:
@@ -222,8 +227,23 @@ private:
     double shownReductionAt = 0;
     ToggleRow infoRow { juce::Colour (0xff2563eb) };
 
-    std::vector<juce::Rectangle<int>> cards;
-    std::vector<std::pair<int, int>> separators;   // card index, y
+    /** What a card's layout goes down with: its inner left edge and width, and how far it is. */
+    struct Flow { juce::Rectangle<int> card; int ix, iw, y; };
+    Flow begin (juce::Rectangle<int> card, ixi::ui::FoldHead&, int fold, ixi::ui::Badge*);
+    void separator (Flow&);
+    void row (Flow&, ToggleRow&);
+    void labelled (Flow&, Txt&, juce::Component&, juce::Component* value, int labelW, int valueW, int h);
+    int layOutBoxes (juce::Rectangle<int>);
+    int layOutMic (juce::Rectangle<int>);
+    int layOutSound (juce::Rectangle<int>);
+    int layOutSampling (juce::Rectangle<int>);
+    int layOutSessions (juce::Rectangle<int>);
+    int layOutSettings (juce::Rectangle<int>);
+
+    struct CardInfo { const char* name; int fold; ixi::ui::FoldHead* head; std::vector<juce::Component*> body; };   // the name is in the saved order: it never changes
+    std::vector<CardInfo> cardList;
+    ixi::ui::CardStack cards { *this };
+    bool laidOut = false;
     int contentHeight = 900;
     bool shownAuto = false, shownCarried = false;
 };

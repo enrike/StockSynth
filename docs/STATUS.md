@@ -1,14 +1,18 @@
 # Status (handoff between Claude sessions)
 
-Guide: b525031 (ixi-juce-guide `main`).
+Guide: 0d4a90c (ixi-juce-guide `main`).
 
 Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md and docs/ORIGINAL.md.
 
-## Now (2026-12-27)
+## Now (2027-01-02)
 
 - v0.3.0 released (tag on `main`, cc160f7, [pull request 9](https://github.com/enrike/StockSynth/pull/9)): the three packages and the notes, with the warning about the
   automation of `Scale`, are in the Release.
-- Branch `next-version-8` (local, on `main`): only this note. Nothing else started; the next work is for the owner to choose (see "Ideas of the owner").
+- Branch `next-version-8` (local, on `main`): part A of StockSynth's turn (the guide session's list, confirmed by the owner, 2 Jan 2027): SYNC rows 36 to 41, 46 and 47
+  (cards that move and fold, `save with sounds`, names with a dot and full disks, the limiter, `enableMenu`, `CLAUDE.md`). To do: the owner says "sube", and tries it.
+  Tell the guide session once when it is pushed to try, and once when it is merged.
+- Then part B, the sound engine, with the session's effort on high (the owner changes it), and not before they say so: row 42, `CleanReader.h` (measure the CPU with every box at its
+  highest pitch, and tell the owner before going on if it is a lot); and a Detune per box, which the owner has not decided: bring a proposal, above all for Stutter.
 
 ## Where things are (2026-12-14)
 

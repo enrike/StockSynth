@@ -135,9 +135,11 @@ public:
     void setImageCrop (bool c);
     bool isImageLoading() const { return imageLoads > 0; }
     bool guidesVisible = false;
-    /** Folded panel cards (1 SAMPLING, 2 SESSIONS, 4 SETTINGS): plugin state only, not in the session files.
-        The first time SAMPLING and SESSIONS are closed (ixi guide §3, "Cards that fold"). */
-    int foldedCards = 1 | 2;
+    /** The panel's cards (ixi guide §3, "Cards that move"): plugin state only, not in the session files.
+        Folded ones: 1 SAMPLING, 2 SESSIONS, 4 SETTINGS, 8 BOXES, 16 MICROPHONE, 32 SOUND. The first time SAMPLING and SESSIONS are closed. */
+    static constexpr int kFoldedAtFirst = 1 | 2;
+    int foldedCards = kFoldedAtFirst;
+    juce::StringArray cardOrder;             // of the user; empty = the app's
     bool tooltipOn = true;                   // F: hover info
     std::function<float()> takeLimiterDb;           // how much the limiter has turned down since the last call, 0 or less (set by the processor; only the panel asks)
     std::atomic<float> aspect { DEFAULT_ASPECT };   // field width / height, set by the editor (read by the audio thread)

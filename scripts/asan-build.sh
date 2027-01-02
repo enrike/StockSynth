@@ -9,7 +9,7 @@
 # copy of juce_audio_processors.cpp is compiled again without the bool check, the plugin keeps every check.
 # The only C files are JUCE's bundled third-party libraries: libjpeg shifts negative values left (jidctint.c, jfdctint.c;
 # harmless), reached when a test reads or writes a JPG. They are built without UBSan's shift check; every C++ file keeps it.
-set -e
+set -eo pipefail   # pipefail: or a test that fails before "| tail -1" would leave the script with exit 0
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 BUILD=${1:-build-asan}
 F="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
