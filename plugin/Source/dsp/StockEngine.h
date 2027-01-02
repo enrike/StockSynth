@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "../ixi/snippets/PitchGrid.h"
+#include "../ixi/source/CleanReader.h"
 
 namespace stocksynth
 {
@@ -197,6 +198,7 @@ private:
     static float nextRandom (uint32_t& state) noexcept;   // 0..1
 
     std::array<Voice, NUM_BOXES> voice {};
+    const ixi::CleanReader clean;     // a sound played faster than recorded, without aliasing
 
     double sr = 44100.0;
     float kGlide = 0, kMaster = 0, mGain = 1.0f;

@@ -333,8 +333,27 @@ float StockEngine::readHead (const Voice& v, Head& h, float& right) const noexce
     float a = h.amp;
     const double left = (last - h.pos) / v.rate;
     if (left < endFadeN) a *= (float) (left / endFadeN);          // never a click at the end of the sample
-    const float l = hermite (d->c0.data(), d->len, h.pos) * a;
-    right = d->stereo ? hermite (d->c1.data(), d->len, h.pos) * a : l;
+    const float* const c0 = d->c0.data();
+    const float* const c1 = d->stereo ? d->c1.data() : c0;
+    const float mix = ixi::CleanReader::mix (v.rate);              // 0 up to the speed of the recording: nothing folds there
+    float l = 0;
+    if (mix < 1.0f)
+    {
+        l = hermite (c0, d->len, h.pos);
+        right = d->stereo ? hermite (c1, d->len, h.pos) : l;
+    }
+    if (mix > 0.0f)
+    {
+        float cl = 0, cr = 0;
+        clean.read (c0, c1, d->len, h.pos, v.rate, cl, cr, [=] (int k, float& x, float& y)   // past the ends: the first or the last sample, as hermite()
+        {
+            const int i = k < 0 ? 0 : d->len - 1;
+            x = c0[i]; y = c1[i];
+        });
+        l += mix * (cl - l);
+        right += mix * (cr - right);
+    }
+    l *= a; right *= a;
     h.pos += v.rate;
     return l;
 }
