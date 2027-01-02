@@ -405,6 +405,134 @@ void testPitch()
     check (near ((double) (b - a) / SR, 0.1, 0.002), "44.1 kHz sample plays at its own rate");
 }
 
+void testCleanReading()
+{
+    // a sound played faster than recorded: what no longer fits is not heard, what fits keeps its level; with the copies and without them
+    auto tone = [] (double part, int copies)   // a tone at `part` of the sample rate
+    {
+        auto d = makeSample ((int) (SR * 6), SR, [part] (int i) { return 0.5f * (float) std::sin (2 * PI * part * i); }, copies == 2);
+        if (copies) check (d->makeSlower() && d->slower.count() >= 2, "clean reading: the copies are made");
+        return d;
+    };
+    auto play = [] (const SampleData& d, double st, double seconds, double stEnd)   // the left channel, without its start
+    {
+        Rig r;
+        r.e->samples[5].store (&d);
+        r.p.pitchOn = true; r.p.pitchMin = -36; r.p.pitchMax = (float) st;
+        r.box (0, 0.5f, 1.0f, 5);
+        r.mic (0.5f, 1.0f);
+        r.run (r.frames (0.3));
+        const size_t from = r.L.size();
+        r.p.pitchMax = (float) stEnd;
+        r.run (r.frames (seconds));
+        return std::vector<float> (r.L.begin() + (long) from, r.L.end());
+    };
+    auto level = [] (const std::vector<float>& x, double full) { double s = 0; for (float v : x) s += (double) v * v; return 10 * std::log10 (s / (double) x.size() / (full * full * 0.5) + 1e-20); };
+    for (int copies : { 0, 1, 2 })   // none, mono, stereo
+    {
+        const double full = copies == 2 ? 0.5 : 0.5 * CENTRE;
+        const std::string how = copies == 0 ? " (no copies)" : copies == 1 ? " (mono)" : " (stereo)";
+        struct Case { double st, folds, fits; };
+        for (const Case c : { Case { 12, 0.3, 0.18 }, Case { 13, 0.3, 0.17 }, Case { 24, 0.17, 0.09 }, Case { 25, 0.16, 0.085 }, Case { 36, 0.1, 0.045 } })
+        {
+            const double bad = level (play (*tone (c.folds, copies), c.st, 0.3, c.st), full), good = level (play (*tone (c.fits, copies), c.st, 0.3, c.st), full);
+            check (bad < -55, "clean reading: +" + std::to_string (c.st) + " st, what does not fit at " + std::to_string (bad) + " dB" + how);
+            check (std::abs (good) < 0.5, "clean reading: +" + std::to_string (c.st) + " st, what fits at " + std::to_string (good) + " dB" + how);
+        }
+    }
+    // up to the speed of the recording nothing changes, and a glide through every octave gives the same with the copies as without them
+    const auto plain = tone (0.03, 0), copied = tone (0.03, 1);
+    check (play (*plain, 0, 0.3, 0) == play (*copied, 0, 0.3, 0), "clean reading: at the original pitch the copies are not used");
+    const auto a = play (*plain, 0, 0.4, 36), b = play (*copied, 0, 0.4, 36);
+    float off = 0;
+    for (size_t i = 0; i < a.size(); ++i) off = std::max (off, std::abs (a[i] - b[i]));
+    check (off < 0.002f, "clean reading: a glide of three octaves, " + std::to_string (off) + " off at the most");
+    // asked to stop: no copies, and it says so
+    const auto s = tone (0.03, 1);
+    check (! s->makeSlower ([] { return true; }) && s->slower.count() == 0, "clean reading: it stops when asked to");
+}
+
+void testDetune()
+{
+    // the speed of a box, in cents, every 32 samples (0: where a pass or a grain begins)
+    auto speeds = [] (Rig& r, int box, int len, double seconds)
+    {
+        std::vector<double> c;
+        double was = -1;
+        for (int i = 0; i < r.frames (seconds) / 32; ++i)
+        {
+            r.run (32, 32);
+            const double at = (double) r.e->status.phase[(size_t) box].load() * (len - 1);
+            c.push_back (was >= 0 && at > was ? 1200.0 * std::log2 ((at - was) / 32.0) : 0.0);
+            was = at;
+        }
+        return c;
+    };
+    const int len = (int) (SR * 0.25);
+    for (const float det : { 0.0f, 0.3f, 1.0f })
+    {
+        // Loop: one detune in each pass, another one in the next
+        Rig r (len);
+        r.p.pitchOn = true; r.p.pitchMin = -12; r.p.pitchMax = 12;
+        r.box (0, 0.5f, 0.5f);
+        r.e->boxes.detune[0] = det;
+        const auto c = speeds (r, 0, len, 20);
+        std::vector<double> pass;
+        for (size_t i = 3; i + 3 < c.size(); ++i)   // two the same in a row: inside a pass
+            if (std::abs (c[i] - c[i - 1]) < 1 && (pass.empty() || std::abs (c[i] - pass.back()) > 1)) pass.push_back (c[i]);
+        const double most = *std::max_element (pass.begin(), pass.end()), least = *std::min_element (pass.begin(), pass.end());
+        const std::string how = "detune " + std::to_string ((int) std::lround (det * 100)) + " in Loop: ";
+        check (most <= det * 100 + 1 && least >= -det * 100 - 1, how + "from " + std::to_string (least) + " to " + std::to_string (most) + " cents");
+        if (det <= 0) check (pass.size() == 1, how + "always the same pitch");
+        else check (pass.size() > 40 && most > det * 60 && least < -det * 60, how + std::to_string (pass.size()) + " different passes of 80");
+        check (r.maxStep() < 0.02f, how + "no clicks (step " + std::to_string (r.maxStep()) + ")");
+
+        // Stutter: it drifts, and two boxes do not go together
+        Rig s ((int) SR);
+        s.p.mode = Mode::Stutter;
+        s.p.pitchOn = true; s.p.pitchMin = -12; s.p.pitchMax = 12;
+        s.box (0, 0.5f, 0.5f); s.box (1, 0.5f, 0.5f);
+        s.e->boxes.detune[0] = s.e->boxes.detune[1] = det;
+        std::vector<double> grain, other;
+        const int clock = (int) std::round (SR / STUTTER_HZ);
+        for (int g = 0; g < 600; ++g)   // 40 s: the mean speed in the middle of each grain
+        {
+            const int at = s.frames (0.03);
+            s.run (at);
+            const double a0 = s.e->status.phase[0], b0 = s.e->status.phase[1];
+            s.run (s.frames (0.02));
+            auto cents = [&] (double from, double to) { return 1200.0 * std::log2 ((to - from) * (SR - 1) / s.frames (0.02)); };
+            grain.push_back (cents (a0, s.e->status.phase[0]));
+            other.push_back (cents (b0, s.e->status.phase[1]));
+            s.run (clock - at - s.frames (0.02));
+        }
+        double high = -1000, low = 1000, leap = 0, apart = 0;
+        for (size_t i = 0; i < grain.size(); ++i)
+        {
+            high = std::max (high, grain[i]); low = std::min (low, grain[i]);
+            if (i > 0) leap = std::max (leap, std::abs (grain[i] - grain[i - 1]));
+            apart = std::max (apart, std::abs (grain[i] - other[i]));
+        }
+        const std::string st = "detune " + std::to_string ((int) std::lround (det * 100)) + " in Stutter: ";
+        check (high <= det * 100 + 1 && low >= -det * 100 - 1 && high >= det * 50 - 1 && low <= -det * 50 + 1, st + "from " + std::to_string (low) + " to " + std::to_string (high) + " cents");
+        check (leap <= det * 35 + 1, st + "it drifts (" + std::to_string (leap) + " cents from one restart to the next, at the most)");
+        check (apart >= det * 50 - 1, st + "each box on its own (" + std::to_string (apart) + " cents apart)");
+    }
+    // Pitch off: every sample as it is. A value that is not a number: none
+    auto out = [] (float det, bool pitch, bool wander)
+    {
+        Rig r;
+        r.p.pitchOn = pitch; r.p.autoMove = wander;
+        r.box (0, 0.5f, 0.5f, 1);
+        r.e->boxes.detune[0] = det;
+        r.run (r.frames (2));
+        return std::make_pair (r.L, r.e->status.micX.load());
+    };
+    check (out (1.0f, false, false).first == out (0.0f, false, false).first, "detune: nothing with Pitch off");
+    check (out (std::nanf (""), true, false).first == out (0.0f, true, false).first, "detune: not a number, none");
+    check (out (1.0f, true, true).second == out (0.0f, true, true).second, "detune: the microphone wanders the same way");
+}
+
 void testPan()
 {
     Rig r;
@@ -615,6 +743,8 @@ void testStress()
     // every box, every mode, a moving microphone, stereo samples, changing pitch range: finite and bounded
     Rig r;
     auto st = makeSample ((int) (SR * 0.3), SR, [] (int i) { return 0.9f * (float) std::sin (i * 0.05); }, true);
+    st->makeSlower();
+    for (auto& d : r.e->boxes.detune) d = 1.0f;
     r.e->samples[4].store (st.get());
     r.p.autoMove = true; r.p.pitchOn = true; r.p.panOn = true; r.p.range = MAX_RANGE;
     for (int b = 0; b < NUM_BOXES; ++b) r.box (b, 0.2f + 0.2f * (float) (b % 4), 0.2f + 0.2f * (float) (b / 4), b % 2 == 0 ? 4 : 1);
@@ -645,6 +775,8 @@ int main (int argc, char** argv)
     testStutter();
     testRandomStart();
     testPitch();
+    testCleanReading();
+    testDetune();
     testPan();
     testPanFromMic();
     testMuteAndStop();

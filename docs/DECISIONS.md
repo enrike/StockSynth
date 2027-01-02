@@ -206,7 +206,7 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
   SOUND closed says the Mode; BOXES and MICROPHONE keep their badges.
 - **`save with sounds`** (guide §5). `Model::findSample`: by the name only when the file at that path is not there, or a `rec-001.wav` of another computer would play this one's.
 - **`enableMenu`** for Source and for the scale menu.
-- Not yet: the reading without aliasing (row 42) and a Detune per box: the sound engine, to be agreed with the owner. Mirror (row 45) does not apply: no Reverse.
+- Not yet: a Detune per box, to be agreed with the owner (the reading without aliasing, row 42: below). Mirror (row 45) does not apply: no Reverse.
 
 ## Random start in Stutter (owner, 2027-01-02, branch `stutter-random-start`)
 
@@ -216,6 +216,27 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - Away from the silence: only where the sound is less than 40 dB under its loudest moment and goes on for a while. The whole piece fits before the end of the sound;
   a sound shorter than the piece begins at its start, as without it.
 - The random numbers are not the ones of Auto move, so its paths do not change.
+
+## Reading without aliasing (guide §6, SYNC row 42; 2027-01-02, branch `clean-reading`)
+
+- `CleanReader.h` of the guide, as it is. On its own, 16 boxes at +36 st took 28 % of a core (1 % before). The owner chose to go on with copies of each sound:
+  `dsp/HalfSpeedCopies.h`, half the speed, a quarter..., made on the loader thread, so that the cost stops growing one octave up. To be proposed for the guide.
+- One core of a 2.3 GHz Xeon, 16 boxes at the top, sound and device at 48 kHz: 8 % at +12 st, 9 % at +24 and +36 (17 to 21 % with both at 96 kHz). In their first
+  places, Pitch Range +/-12: 1 to 4 %.
+- The price: the sounds take up to twice the memory, and about 4 ms more to load for each second of sound (some 7 s for one of 30 minutes). With no memory for the copies the
+  sound is loaded without them, and sounds the same.
+- From one copy to the next, a third of a semitone with both (14 % there). Under 18 kHz what comes out is the same as without copies to within 62 dB.
+- What was made before sounds a little different when the pitch goes up: to be said in the notes of the Release.
+
+## Detune per box (owner, 2027-01-02, branch `box-detune`)
+
+- As Lauki, SHELL and Clinamen (guide §6): up to ±100 cents, 0 at first, after the grid, `detune` in the session in semitones and only when there is any. In Loop another one at every
+  start and every pass, at once. What was made before sounds the same. Not in the host's list, as Mute and the place of the boxes.
+- **Stutter: it wanders slowly** (owner, after a proposal with a recording that compared it with another detune at each of the 15 restarts a second). Slower than Clinamen's
+  (a target every 0.3 to 1.2 s, 0.15 s to get there): 0.5 to 2 s and 0.4 s, which is what the owner heard and chose.
+- It is drawn also with the detune at 0, so that moving the slider is heard at once, not at the next pass.
+- **Copy all**: a box has now something else to copy, so the right-button drag with Shift is as in the guide (§3): the sound and the detune. Without Shift, as before. From a box with no
+  sound it is always "copy all", and leaves the other one without sound (before, it did nothing).
 
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 

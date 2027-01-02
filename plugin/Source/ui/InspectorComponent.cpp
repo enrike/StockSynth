@@ -147,6 +147,13 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     add ({ &sampleLbl, &sampleBox, &loadBtn, &deleteSampleBtn, &deleteAllBtn });
     initRow (muteRow, "Mute", "Muted boxes stay silent inside the circle. Double-click a box: mute / unmute it");
     muteRow.seg.onChange = [this] (bool on) { if (! updating) model.setMuteSelected (on); };
+    detuneLbl.setText ("Detune");
+    detuneSlider.setRange (0.0, DETUNE_MAX_ST * 100.0, 0.0);   // cents
+    detuneSlider.setDoubleClickReturnValue (true, 0.0);
+    detuneSlider.setTooltip ("Random detune, up to +/- 100 cents around the box's pitch. Loop: a new one every time it starts and at every repetition, which then lasts a little "
+                             "more or less. Stutter: it wanders slowly, each box on its own. With the Scale and Harmonic grids, around the note that sounds. Double-click: off");
+    detuneSlider.onValueChange = [this] { if (! updating) model.setDetuneSelected ((float) detuneSlider.getValue() / 100.0f); };
+    add ({ &detuneLbl, &detuneSlider, &detuneVal });
     lockLbl.setText ("Lock");
     lockLbl.setTooltip ("Lock boxes so that they do not move sideways (PAN) or up and down (PITCH)");
     lockToggle.onChange = [this] (int which, bool on) { model.setLockSelected (which == 0, on); };
@@ -315,7 +322,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     if (model.takeLimiterDb != nullptr) model.takeLimiterDb();   // what it did before the window was open says nothing
     limiterBadge.setTooltip ("The limiter is working: this is how much it turns the output down. Lower Vol, or take boxes away from the microphone, and it goes");
     limiterRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("limiter", on ? 1.0f : 0.0f); syncParams(); };
-    initRow (infoRow, "Info tooltip (F)", "Hovering a box shows its sound, pitch, volume and pan");
+    initRow (infoRow, "Info tooltip (F)", "Hovering a box shows its sound, pitch, detune, volume and pan");
     infoRow.seg.onChange = [this] (bool on) { if (! updating) { model.tooltipOn = on; model.notifySettings(); } };
     add ({ &sessionRow });
     sessionRow.onSelect = [this] (int i) { const auto msg = model.selectSession (i); model.notifyToast (msg, model.store.messageIsError); };
@@ -326,7 +333,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
 
     // ---------------- the cards, in the order of the app; the user moves and folds them (ixi guide §3, "Cards that move")
     cardList = {
-        { "boxes", foldBoxes, &boxesFold, { &sampleLbl, &sampleBox, &loadBtn, &deleteSampleBtn, &deleteAllBtn, &muteRow.name, &muteRow.seg, &lockLbl, &lockToggle } },
+        { "boxes", foldBoxes, &boxesFold, { &sampleLbl, &sampleBox, &loadBtn, &deleteSampleBtn, &deleteAllBtn, &detuneLbl, &detuneSlider, &detuneVal, &muteRow.name, &muteRow.seg, &lockLbl, &lockToggle } },
         { "microphone", foldMic, &micFold, { &rangeLbl, &rangeSlider, &rangeVal, &autoRow.name, &autoRow.seg, &centreBtn, &pickBtn } },
         { "sound", foldSound, &soundFold, { &modeLbl, &modeSeg, &randomRow.name, &randomRow.seg, &pitchRow.name, &pitchRow.seg, &panRow.name, &panRow.seg, &micPanRow.name, &micPanRow.seg } },
         { "sampling", foldSampling, &samplingFold, { &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recStartLbl, &recThreshold, &recStartVal, &recBtn } },
@@ -433,8 +440,8 @@ void InspectorContent::syncFromModel()
     const auto targets = model.targetBoxes();
     boxesBadge.set (all ? String ("ALL BOXES") : nsel == 1 ? "BOX " + String (*model.selected.begin() + 1) : String (nsel) + " BOXES", all ? Badge::Tone::all : Badge::Tone::info);
     boxesAll = all;
-    boxesBadge.setTooltip (all ? "Sample, Mute and Lock act on every box. Click a box, Shift+click more or drag a frame to act on some only"
-                               : "Sample, Mute and Lock act on the selected boxes. Click on empty space to act on every box");
+    boxesBadge.setTooltip (all ? "Sample, Detune, Mute and Lock act on every box. Click a box, Shift+click more or drag a frame to act on some only"
+                               : "Sample, Detune, Mute and Lock act on the selected boxes. Click on empty space to act on every box");
     {
         const int bw = boxesBadge.getIdealWidth();
         if (boxesBadge.getWidth() != bw && boxesBadge.getRight() > 0)
@@ -450,6 +457,13 @@ void InspectorContent::syncFromModel()
     }
     auto state = [&] (int n) { return n == 0 ? MultiToggle::Off : n == (int) targets.size() ? MultiToggle::On : MultiToggle::Mixed; };
     lockToggle.set ({ state (pan), state (pitch) });
+    {
+        const float det = model.boxes[(size_t) targets.front()].detune;
+        bool same = true;
+        for (int i : targets) same &= std::abs (model.boxes[(size_t) i].detune - det) < 1.0e-6f;
+        detuneSlider.setValue (det * 100.0f, dontSendNotification);
+        detuneVal.setText (! same ? String ("mixed") : det <= 0 ? String ("off") : u8 ("\xc2\xb1") + String (roundToInt (det * 100.0f)) + " ct");
+    }
     if (muted > 0 && muted < (int) targets.size()) muteRow.seg.setMixed();
     else muteRow.seg.setState (muted > 0);
 
@@ -685,6 +699,8 @@ int InspectorContent::layOutBoxes (Rectangle<int> card)
         loadBtn.setBounds (r);
         f.y += kBtnH;
     }
+    separator (f);
+    labelled (f, detuneLbl, detuneSlider, &detuneVal, 44, 50, 20);
     separator (f);
     f.y -= 2;
     // Mute | Lock share one line (ixi guide §3): two halves, 18 apart, the label on the left and the switch on the right

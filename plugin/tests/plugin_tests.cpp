@@ -287,6 +287,7 @@ struct Runner : private Timer
                 check (m.library[0]->name == "music_box", "two samples loaded, natural order (music_box first)");
                 check (m.library[0]->data->len == 425984 || m.library[0]->duration > 9.6, "music_box: 9.66 s ("
                        + String (m.library[0]->duration, 2) + ")");
+                check (m.library[0]->data->slower.count() > 0, "the copies for the clean reading are made when a sound is loaded");
                 check (m.currentSampleId == m.library[0]->id, "the first one loaded is the current sound");
                 bool all = true;
                 for (auto& b : m.boxes) all &= b.sampleId == m.library[0]->id;
@@ -959,6 +960,34 @@ struct Runner : private Timer
                     m.setPlaying (true);
                 }
                 {
+                    // ---- Detune, of the selected boxes or of every box
+                    auto& content = editor->getInspector().content;
+                    auto& slider = content.detuneSlider;
+                    auto near = [] (float x, float y) { return std::abs (x - y) < 1.0e-3f; };
+                    m.clearSelection();
+                    check (content.detuneText() == "off" && slider.getValue() <= 0, "detune: off at first");
+                    m.setSelection ({ 2, 3 });
+                    slider.setValue (30.0, sendNotificationSync);
+                    check (near (m.boxes[2].detune, 0.3f) && near (m.boxes[3].detune, 0.3f) && m.boxes[1].detune <= 0
+                           && near (proc->engine.boxes.detune[2].load(), 0.3f) && content.detuneText() == String::fromUTF8 ("\xc2\xb1") + "30 ct", "detune: of the selected boxes (" + content.detuneText() + ")");
+                    snapshot ("detune@2x.png", 2.0f);
+                    field.mouseMove (mouseAt (field, field.toPx (m.boxes[2].x, m.boxes[2].y)));
+                    check (field.getTooltip().contains ("detune"), "detune: in the info tooltip");
+                    m.clearSelection();
+                    check (content.detuneText() == "mixed", "detune: different in some of the boxes");
+                    const auto saved = m.toSessionJson();
+                    check (near ((float) saved["boxes"][2]["detune"], 0.3f) && ! saved["boxes"][4].hasProperty ("detune"), "detune: in the session, in semitones as the other apps");
+                    slider.setValue (100.0, sendNotificationSync);
+                    bool every = true;
+                    for (auto& x : m.boxes) every &= near (x.detune, 1.0f);
+                    check (every, "detune: none selected, every box");
+                    check (m.applySessionJson (saved, {}) && near (m.boxes[2].detune, 0.3f) && m.boxes[4].detune <= 0 && proc->engine.boxes.detune[4].load() <= 0, "the session keeps the detune, and a box without it has none");
+                    m.clearSelection();
+                    m.setDetuneSelected (0);
+                    check (content.detuneText() == "off" && ! JSON::toString (m.toSessionJson()).contains ("detune"), "detune: off is not written");
+                    m.setPlaying (true);
+                }
+                {
                     // ---- the right button dragged: the sound of a box goes to another one (ixi guide §3)
                     const auto right = ModifierKeys (ModifierKeys::rightButtonModifier);
                     auto at = [&] (int i) { return field.toPx (m.boxes[(size_t) i].x, m.boxes[(size_t) i].y); };
@@ -998,8 +1027,28 @@ struct Runner : private Timer
                     check (bs == 5, "to empty space or to itself: nothing");
                     m.boxes[0].sampleId = 0;
                     m.boxChanged (m.boxes[0]);
+                    // with Shift, copy all: its detune too
+                    m.clearSelection();
+                    m.boxes[2].detune = 0.25f;
+                    m.boxes[2].mute = m.boxes[2].lockPan = true;
+                    dragTo (2, at (5), true);
+                    check (m.boxes[5].sampleId == b && m.boxes[5].detune <= 0, "right drag: only the sound, not the detune");
+                    m.boxes[6].mute = false;
+                    field.mouseDown (mouseAt (field, at (2), right));
+                    field.dragSound (at (6), true);
+                    field.repaint();
+                    snapshot ("copy_all@2x.png", 2.0f);
+                    field.mouseUp (mouseAt (field, at (6), right));
+                    check (m.boxes[6].sampleId == b && std::abs (m.boxes[6].detune - 0.25f) < 1.0e-6f && ! m.boxes[6].mute && ! m.boxes[6].lockPan, "with Shift: the sound and the detune, not the mute or the locks");
+                    field.mouseDown (mouseAt (field, at (2), right));
+                    field.dragSound (at (7), true);
+                    field.dragSound (at (7), false);
+                    field.mouseUp (mouseAt (field, at (7), right));
+                    check (m.boxes[7].detune <= 0, "Shift released before the button: copy sound, as the label says");
+                    m.boxes[2].mute = m.boxes[2].lockPan = false;
+                    for (auto& x : m.boxes) x.detune = 0;
                     dragTo (0, at (1), true);
-                    check (m.boxes[1].sampleId == a, "a box with no sound copies nothing");
+                    check (m.boxes[1].sampleId == 0, "from a box with no sound: copy all, so the other one has none either (ixi guide)");
                     for (auto& x : m.boxes) x.sampleId = a;
                     m.pushAll();
                     m.clearSelection();

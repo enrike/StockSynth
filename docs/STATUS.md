@@ -17,7 +17,10 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   highest pitch, and tell the owner before going on if it is a lot); and a Detune per box, which the owner has not decided: bring a proposal, above all for Stutter.
 
 - **`Random start`** (DECISIONS.md): branch `stutter-random-start`, tried by the owner (2 Jan 2027: all right) and merged into `main`. Tests, ASan + UBSan and TSan clean.
-- Next: part B (above), on a new branch from `main`.
+- **Part B, done** (2 Jan): reading without aliasing (row 42, with `dsp/HalfSpeedCopies.h`, chosen by the owner for the CPU) and Detune per box with copy all (Shift + right-button
+  drag), see DECISIONS.md. Branch `box-detune`, merged into `main` when the owner asked for it. All the tests pass; ASan + UBSan and TSan clean (f0c3882; after it only texts).
+  `HalfSpeedCopies.h` is proposed to the guide session: if it goes into `templates/`, copy it back to `ixi/source/`.
+- Not released: part A, Random start and part B. For the notes of that Release: high boxes sound a little different from before (no aliasing). `docs/screenshot.png` has no Detune yet.
 
 ## Where things are (2026-12-14)
 

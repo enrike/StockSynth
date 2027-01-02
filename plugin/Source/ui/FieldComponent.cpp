@@ -85,6 +85,7 @@ void FieldComponent::timerCallback()
     // (a few ticks: the mouse-up of a normal click may still be on its way)
     if (drag == Drag::None || ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) buttonsUpTicks = 0;
     else if (++buttonsUpTicks >= 3) endDrag();
+    if (drag == Drag::Sound) updateCopyAll (ModifierKeys::getCurrentModifiersRealtime().isShiftDown());   // Shift, with the pointer still
     repaint();
 }
 
@@ -328,22 +329,20 @@ void FieldComponent::paint (Graphics& g)
 }
 
 /** The right-button drag (ixi guide §3): a dotted line from the box to the pointer, ringed in blue the boxes that will get the sound,
-    and a label with what the release will do. There is no "copy all": a box has nothing else to copy but its place, its mute and its locks. */
+    and a label with what the release will do: "copy sound" or, with Shift, "copy all". */
 void FieldComponent::paintSoundDrag (Graphics& g)
 {
     const auto* src = model.getBox (grabbedIndex);
     if (src == nullptr) return;
-    const bool sound = model.hasSound (*src);
-    if (sound)
-        for (int i : model.soundTargets (grabbedIndex, soundTarget))
-        {
-            const auto& b = model.boxes[(size_t) i];
-            const auto r = Rectangle<float> (boxPx(), boxPx()).withCentre (toPx (b.x, b.y)).expanded (4.0f);
-            g.setColour (blue.withAlpha (0.12f));
-            g.fillRect (r);
-            g.setColour (blue);
-            g.drawRect (r, 2.0f);
-        }
+    for (int i : model.soundTargets (grabbedIndex, soundTarget))
+    {
+        const auto& b = model.boxes[(size_t) i];
+        const auto r = Rectangle<float> (boxPx(), boxPx()).withCentre (toPx (b.x, b.y)).expanded (4.0f);
+        g.setColour (blue.withAlpha (0.12f));
+        g.fillRect (r);
+        g.setColour (blue);
+        g.drawRect (r, 2.0f);
+    }
     const auto from = toPx (src->x, src->y);
     const auto d = soundPointer - from;
     const float half = boxPx() * 0.5f, far = std::max (std::abs (d.x), std::abs (d.y));
@@ -359,7 +358,7 @@ void FieldComponent::paintSoundDrag (Graphics& g)
         g.fillPath (dotted);
         g.fillEllipse (start.x - 2.5f, start.y - 2.5f, 5.0f, 5.0f);
     }
-    const String text = sound ? "copy sound" : "no sound to copy";
+    const String text = copyAll ? "copy all" : "copy sound";
     const auto font = sans (11.0f);
     const float w = textWidth (font, text) + 14.0f, h = 20.0f;
     const float x = soundPointer.x + 16.0f + w <= (float) getWidth() ? soundPointer.x + 16.0f : soundPointer.x - 10.0f - w;
@@ -453,7 +452,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         if (index < 0) return;
         drag = Drag::Sound;
         soundTarget = -1;
-        moved = false;
+        copyAll = moved = false;
         grabbedIndex = index;
         dragStart = soundPointer = pos;
         return;
@@ -523,7 +522,14 @@ std::vector<std::pair<int, Point<float>>> FieldComponent::draggedPositions (Poin
     return pos;
 }
 
-void FieldComponent::dragSound (Point<float> pointer)
+bool FieldComponent::updateCopyAll (bool shift)
+{
+    const auto* src = model.getBox (grabbedIndex);
+    const bool all = shift || (src != nullptr && ! model.hasSound (*src));   // a box with no sound has nothing else to copy
+    return std::exchange (copyAll, all) != all;
+}
+
+void FieldComponent::dragSound (Point<float> pointer, bool shift)
 {
     if (! moved && pointer.getDistanceFrom (dragStart) < SOUND_DRAG_PX) return;
     if (! moved) { setMouseCursor (MouseCursor::CopyingCursor); setRate (60); }
@@ -531,6 +537,7 @@ void FieldComponent::dragSound (Point<float> pointer)
     soundPointer = pointer;
     const int t = boxAt (pointer);
     soundTarget = t == grabbedIndex ? -1 : t;
+    updateCopyAll (shift);
     repaint();
 }
 
@@ -543,7 +550,7 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
         const auto n = toNorm (e.position);
         model.setMic (n.x, n.y);
     }
-    if (drag == Drag::Sound) { dragSound (e.position); return; }
+    if (drag == Drag::Sound) { dragSound (e.position, e.mods.isShiftDown()); return; }
     if (drag == Drag::Boxes)
     {
         if (! moved && e.position.getDistanceFrom (dragStart) < 2.0f) return;
@@ -572,8 +579,9 @@ void FieldComponent::mouseUp (const MouseEvent& e)
     if (drag == Drag::Sound)
     {
         const bool click = ! moved && e.position.getDistanceFrom (dragStart) < SOUND_DRAG_PX;
+        const bool all = copyAll;            // what the label says at the release
         endDrag();
-        if (! click) { model.copySound (index, boxAt (e.position)); return; }   // on itself or on the field: nothing
+        if (! click) { if (all) model.copyAll (index, boxAt (e.position)); else model.copySound (index, boxAt (e.position)); return; }   // on itself or on the field: nothing
         if (! model.selected.count (index)) model.selectOnly (index);
         auto menu = boxMenu (index);
         menu.setLookAndFeel (&getLookAndFeel());   // a menu takes JUCE's colours by itself
@@ -620,7 +628,7 @@ String FieldComponent::getTooltip()
     t << "Box " << (b->index + 1) << (b->mute ? " (muted)" : "")
       << (b->locked() ? " (locked)" : b->lockPan ? " (pan locked)" : b->lockPitch ? " (pitch locked)" : "") << "\n"
       << "sound: " << model.sampleNameOf (*b) << "\n"
-      << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (*b)) : String ("off")) << "\n"
+      << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (*b)) : String ("off")) << (p.pitchOn && b->detune > 0 ? u8 (", detune \xc2\xb1") + String (roundToInt (b->detune * 100.0f)) + " ct" : String()) << "\n"
       << "volume: " << (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : String ("out of the circle")) << "\n"
       << "pan: " << (p.panOn ? formatPan (StockEngine::panFor (b->x, b->y, model.micPosition().x, model.micPosition().y, p)) : String ("off"));
     return t;

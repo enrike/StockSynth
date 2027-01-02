@@ -57,6 +57,12 @@ inline float clampAspect (float a) noexcept { return std::isfinite (a) ? std::cl
 
 float dbToGain (float db) noexcept { return db <= MIN_DB ? 0.0f : std::pow (10.0f, db / 20.0f); }
 
+bool SampleData::makeSlower (const std::function<bool()>& stop)
+{
+    // for a device at 44.1 kHz; on a slower one the highest sounds only take more CPU
+    return slower.make (c0.data(), stereo ? c1.data() : nullptr, len, std::exp2 (MAX_PITCH / 12.0) * sr / 44100.0, stop);
+}
+
 void SampleData::findLoud()
 {
     loud.clear();
@@ -134,6 +140,7 @@ StockEngine::StockEngine()
         boxes.y[(size_t) b].store (1.0f - (137.0f + 110.0f * (float) (b / 4)) / 600.0f, relaxed);
         boxes.sample[(size_t) b].store (-1, relaxed);
         boxes.mute[(size_t) b].store (0, relaxed);
+        boxes.detune[(size_t) b].store (0.0f, relaxed);
         status.level[(size_t) b].store (0.0f, relaxed);
         status.phase[(size_t) b].store (-1.0f, relaxed);
         status.starts[(size_t) b].store (0, relaxed);
@@ -159,6 +166,8 @@ void StockEngine::prepare (double sampleRate) noexcept
     rng = seed != 0 ? seed : 1u;
     grainRng = rng ^ 0x9e3779b9u;
     if (grainRng == 0) grainRng = 1u;
+    detuneRng = rng ^ 0x5bd1e995u;
+    if (detuneRng == 0) detuneRng = 1u;
     frameCounter = 0;
     autoWasOn = false;
     micX = mic.x.load (relaxed);
@@ -257,18 +266,42 @@ double StockEngine::grainStart (const SampleData& d, double rate, const Params& 
     return d.loud[std::min ((size_t) (nextRandom (grainRng) * (float) n), (size_t) n - 1)];
 }
 
+static double detuneRatio (float draw, float detune) noexcept { return detune > 0 ? std::exp2 ((double) (draw * detune) / 12.0) : 1.0; }
+
+void StockEngine::wander (Voice& v) noexcept
+{
+    // Stutter sounds without a break: another detune at each of its 15 restarts a second would be a tremble (owner), so it drifts
+    if (--v.drawLeft < 0)
+    {
+        v.drawT = nextRandom (detuneRng) * 2.0f - 1.0f;
+        v.drawLeft = (int) ((WANDER_MIN_S + (WANDER_MAX_S - WANDER_MIN_S) * (double) nextRandom (detuneRng)) * sr / CONTROL_N);
+    }
+    v.draw += (float) (1.0 - std::exp (-CONTROL_N / (WANDER_TAU * sr))) * (v.drawT - v.draw);
+}
+
+void StockEngine::newPass (Voice& v, double fadeIn) noexcept
+{
+    v.draw = nextRandom (detuneRng) * 2.0f - 1.0f;
+    v.ratioT = detuneRatio (v.draw, v.detune);
+    v.main = { 0.0, 0.0f, (float) fadeIn, true, v.ratioT };
+}
+
 void StockEngine::startVoice (int b, const SampleData* d, int idx, const Params& p) noexcept
 {
     auto& v = voice[(size_t) b];
     const float gT = v.gT;
     const double rateT = v.rateT;
+    const float detune = v.detune;
     float mT[4];
     std::copy (v.mT, v.mT + 4, mT);
     v = Voice {};
     v.on = true;
     v.data = d;
     v.sampleIdx = idx;
-    v.main = { grainStart (*d, rateT, p), 1.0f, 0.0f, true };
+    v.detune = detune;
+    v.draw = v.drawT = nextRandom (detuneRng) * 2.0f - 1.0f;
+    v.ratioT = detuneRatio (v.draw, detune);
+    v.main = { grainStart (*d, rateT * v.ratioT, p), 1.0f, 0.0f, true, v.ratioT };
     v.env = 0.0f;
     v.envStep = attStep;
     v.g = 0.0f;                    // glides in (a box entering at the edge starts silent anyway)
@@ -303,6 +336,11 @@ void StockEngine::control (const Params& p) noexcept
             panMatrix (panFor (bx, by, micX, micY, p), d->stereo, v.mT);
         }
 
+        const float det = boxes.detune[i].load (relaxed);
+        v.detune = p.pitchOn && std::isfinite (det) ? std::clamp (det, 0.0f, DETUNE_MAX_ST) : 0.0f;
+        if (v.on && p.mode == Mode::Stutter) wander (v);
+        v.ratioT = detuneRatio (v.draw, v.detune);
+
         const bool want = p.play && d != nullptr && inside && ! muted;
         if (! v.on)
         {
@@ -331,11 +369,27 @@ float StockEngine::readHead (const Voice& v, Head& h, float& right) const noexce
     const double last = (double) (d->len - 1);
     if (h.pos >= last) { h.on = false; return 0.0f; }
     float a = h.amp;
-    const double left = (last - h.pos) / v.rate;
+    const double rate = v.rate * h.ratio;
+    const double left = (last - h.pos) / rate;
     if (left < endFadeN) a *= (float) (left / endFadeN);          // never a click at the end of the sample
-    const float l = hermite (d->c0.data(), d->len, h.pos) * a;
-    right = d->stereo ? hermite (d->c1.data(), d->len, h.pos) * a : l;
-    h.pos += v.rate;
+    const float* const c0 = d->c0.data();
+    const float* const c1 = d->stereo ? d->c1.data() : c0;
+    const float mix = ixi::CleanReader::mix (rate);                // 0 up to the speed of the recording: nothing folds there
+    float l = 0;
+    if (mix < 1.0f)
+    {
+        l = hermite (c0, d->len, h.pos);
+        right = d->stereo ? hermite (c1, d->len, h.pos) : l;
+    }
+    if (mix > 0.0f)
+    {
+        float cl = 0, cr = 0;
+        d->slower.read (clean, c0, c1, d->len, h.pos, rate, cl, cr);
+        l += mix * (cl - l);
+        right += mix * (cr - right);
+    }
+    l *= a; right *= a;
+    h.pos += rate;
     return l;
 }
 
@@ -353,6 +407,7 @@ void StockEngine::renderSample (Voice& v, const Params& p, float& outL, float& o
     // glides
     v.g += kGlide * (v.gT - v.g);
     v.rate += kGlide * (v.rateT - v.rate);
+    v.main.ratio += kGlide * (v.ratioT - v.main.ratio);
     for (int c = 0; c < 4; ++c) v.m[c] += kGlide * (v.mT[c] - v.m[c]);
     if (v.gT <= 0.0f && v.g < SILENT) { v.on = false; v.g = 0.0f; return; }   // left the circle
 
@@ -365,7 +420,7 @@ void StockEngine::renderSample (Voice& v, const Params& p, float& outL, float& o
             {
                 const double xf = std::min (grainXfN, stutterN * 0.5);
                 if (v.main.on) { v.tail = v.main; v.tail.step = (float) (-1.0 / xf); }
-                v.main = { grainStart (*d, std::max (v.rate, v.rateT), p), 0.0f, (float) (1.0 / xf), true };
+                v.main = { grainStart (*d, std::max (v.rate, v.rateT) * v.main.ratio, p), 0.0f, (float) (1.0 / xf), true, v.main.ratio };
             }
             break;
         case Mode::GapLoop:
@@ -373,19 +428,20 @@ void StockEngine::renderSample (Voice& v, const Params& p, float& outL, float& o
             {
                 if (v.gapLeft < 0) v.gapLeft = gapN;
                 v.gapLeft -= 1.0;
-                if (v.gapLeft <= 0) { v.main = { 0.0, 0.0f, attStep, true }; v.gapLeft = -1; }
+                if (v.gapLeft <= 0) { newPass (v, attStep); v.gapLeft = -1; }
             }
             break;
         case Mode::Loop:
         {
             // crossfade the end of the sample into its start
-            const double xf = std::min (loopXfN, last / std::max (1e-9, v.rate) * 0.25);
-            if (! v.main.on) v.main = { 0.0, 0.0f, (float) (1.0 / std::max (1.0, xf)), true };
-            else if (! v.tail.on && v.main.pos >= last - xf * v.rate)
+            const double rate = v.rate * v.main.ratio;
+            const double xf = std::min (loopXfN, last / std::max (1e-9, rate) * 0.25);
+            if (! v.main.on) newPass (v, 1.0 / std::max (1.0, xf));
+            else if (! v.tail.on && v.main.pos >= last - xf * rate)
             {
                 v.tail = v.main;
                 v.tail.step = (float) (-1.0 / std::max (1.0, xf));
-                v.main = { 0.0, 0.0f, (float) (1.0 / std::max (1.0, xf)), true };
+                newPass (v, 1.0 / std::max (1.0, xf));
             }
             break;
         }
