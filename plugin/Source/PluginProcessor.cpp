@@ -31,6 +31,7 @@ StockSynthProcessor::StockSynthProcessor()
     pPitchOn = apvts.getRawParameterValue ("pitchOn");
     pPanOn = apvts.getRawParameterValue ("panOn");
     pPanFromMic = apvts.getRawParameterValue ("panFromMic");
+    pRandomStart = apvts.getRawParameterValue ("randomStart");
     pLimiter = apvts.getRawParameterValue ("limiter");
     model.takeLimiterDb = [this] { return limiter.takeReductionDb(); };
     writerThread.startThread();
@@ -87,6 +88,7 @@ void StockSynthProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& 
     p.pitchOn = pPitchOn->load (std::memory_order_relaxed) >= 0.5f;
     p.panOn = pPanOn->load (std::memory_order_relaxed) >= 0.5f;
     p.panFromMic = pPanFromMic->load (std::memory_order_relaxed) >= 0.5f;
+    p.randomStart = pRandomStart->load (std::memory_order_relaxed) >= 0.5f;
     p.play = pPlay->load (std::memory_order_relaxed) >= 0.5f;
     p.range = pRange->load (std::memory_order_relaxed);
     p.mode = (stocksynth::Mode) juce::jlimit (0, stocksynth::kNumModes - 1, (int) std::lround (pMode->load (std::memory_order_relaxed)));

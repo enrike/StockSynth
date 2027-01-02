@@ -34,6 +34,7 @@ MICROPHONE
 
 SOUND
 - Mode, for every box (keys 1, 2): Stutter restarts the sample 15 times a second (a buzz of its first moments); Loop loops the whole sample without a gap. Sessions made with the old Gap loop (a short gap between loops) still sound the same: neither button is lit then.
+- Random start, only in Stutter: each restart is at a random point of the sound, another one for each box, instead of always at its beginning. It keeps away from the silent parts.
 - The pitch follows a box while you move it (Pitch Range and Grid are in SETTINGS). Pitch (X) off: every sample plays as it is.
 - Pan (P) off: every box in the centre.
 - Pan from microphone: off, the pan is the place of the box on the field (left to right). On, it is where the microphone hears it: a box on its right sounds on the right, and one straight above or below it, in the centre. The sounds turn around you as the microphone moves; with Auto move, by themselves.

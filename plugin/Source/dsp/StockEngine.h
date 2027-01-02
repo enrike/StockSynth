@@ -58,6 +58,9 @@ constexpr float AUTO_MARGIN = 10.0f;   // Auto move stays this far from the edge
 constexpr float MIC_HEIGHT = 0.2f;     // Pan from the microphone: how far over the field it listens, as a part of Range (no jump when a box passes under it)
 
 constexpr double STUTTER_HZ = 15.0;    // Stutter: restarts per second (the original's frame rate)
+constexpr double LOUD_BLOCK_S = 0.005;  // Random start: the sound is looked at in pieces this long...
+constexpr double LOUD_BELOW_DB = 40.0;  // ...and the ones this far under the loudest one count as silence
+constexpr size_t LOUD_AHEAD = 6;       // ...and this many pieces, from where a grain begins, are looked at
 constexpr double GAP_S = 0.033;        // Gap loop: silence between two passes (the original's average gap)
 constexpr double GRAIN_XFADE_S = 0.003;// Stutter: crossfade between two grains
 constexpr double LOOP_XFADE_S = 0.005; // Loop: crossfade at the loop point
@@ -89,7 +92,10 @@ struct SampleData
     int len = 0;
     double sr = 44100.0;
     bool stereo = false;
+    std::vector<int> loud;       // where Random start may begin: the pieces that are not silent, in order (findLoud)
     std::atomic<bool> retired { false };   // set when deleted; freed when status.retiredRefs is 0
+
+    void findLoud();             // fills `loud`; once the sound is complete, before the engine gets it. Allocates
 };
 
 /** Box table: written by the message thread, read by the audio thread. */
@@ -119,6 +125,7 @@ struct Params
     int scale = kDefaultScale;
     bool pitchOn = true, panOn = true;
     bool panFromMic = false;           // the pan is where the microphone hears the box, not its place on the field
+    bool randomStart = false;          // Stutter: every restart is at a random point of the sound, each box its own
     bool play = false;                 // Play / Stop (Space)
     bool autoMove = false;
 };
@@ -183,10 +190,11 @@ private:
     void control (const Params& p) noexcept;
     void moveMic (const Params& p) noexcept;
     void newPath (const Params& p) noexcept;
-    void startVoice (int b, const SampleData* d, int idx) noexcept;
+    void startVoice (int b, const SampleData* d, int idx, const Params& p) noexcept;
+    double grainStart (const SampleData& d, double rate, const Params& p) noexcept;   // where a grain of Stutter begins
     void renderSample (Voice& v, const Params& p, float& l, float& r) noexcept;
     float readHead (const Voice& v, Head& h, float& b) const noexcept;
-    float nextRandom() noexcept;      // 0..1
+    static float nextRandom (uint32_t& state) noexcept;   // 0..1
 
     std::array<Voice, NUM_BOXES> voice {};
 
@@ -202,7 +210,7 @@ private:
     uint32_t micVersion = 0;
     bool autoWasOn = false;
     struct Path { float p0x, p0y, p1x, p1y, p2x, p2y, p3x, p3y; double len = 0, t = 0; } path {};
-    uint32_t rng = 1;
+    uint32_t rng = 1, grainRng = 1;   // apart, so that Random start does not change the paths of Auto move
 };
 
 } // namespace stocksynth

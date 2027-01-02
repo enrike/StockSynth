@@ -50,7 +50,8 @@ Everything that sounds runs on the audio thread (guide §6), so it works with th
   (microphone dropped far away, session loaded) fades out in 20 ms.
 - **Modes** (global, decision 5), `mode` parameter:
   - **Stutter** (key 1, the original's mode 0): the sample restarts every 1/15 s (the original frame rate), with
-    a 3 ms crossfade between grains.
+    a 3 ms crossfade between grains. `randomStart` (off by default): each grain begins at a random point, each box its own
+    (`grainStart`), among the 5 ms pieces less than 40 dB under the loudest one and not about to end (`SampleData::loud`, found when the sound is loaded).
   - **Gap loop** (mode 1): plays the whole sample, waits 33 ms (the original's average gap), again. Not offered since Dec 2026
     (DECISIONS.md): only for what was made with it.
   - **Loop** (key 2, mode 2, default): seamless loop of the whole sample (5 ms crossfade at the loop point).
@@ -95,7 +96,7 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
   - **BOXES**: what it acts on (`BOX 3`, `3 BOXES`, or `ALL BOXES`, solid amber, when none or all are selected);
     Sample menu + `Load Sample(s) | delete | delete all`; Mute (mixed: neither side lit) and Lock (PAN | PITCH) in one line.
   - **MICROPHONE**: Range (radius); Auto move on / off; "Centre" (put it back in the middle).
-  - **SOUND**: Mode (Stutter | Loop); Pitch on / off; Pan on / off; Pan from microphone on / off.
+  - **SOUND**: Mode (Stutter | Loop); Random start on / off (only in Stutter); Pitch on / off; Pan on / off; Pan from microphone on / off.
   - **SAMPLING** (guide, R), **SESSIONS** (the Session rows), **SETTINGS** (guide order: Pitch Range (min / max,
     default -12 to +12 st) + Grid + Scale; Background (colour swatch, hex in its tooltip) | Hide Guides;
     Limiter on / off, with how much it turns down while it works; Info tooltip on / off; Image + Amount + Fit (background image, guide §3); reset to default). 

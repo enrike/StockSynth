@@ -184,6 +184,8 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     modeLbl.setTooltip ("How every box plays its sample (keys 1, 2)");
     modeSeg.onChange = [this] (int i) { if (! updating) setParam ("mode", (float) kOfferedModes[i]); syncParams(); };
     add ({ &modeLbl, &modeSeg });
+    initRow (randomRow, "Random start", "Only in Stutter. On: each restart is at a random point of the sound, another one for each box. Off: always at its beginning");
+    randomRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("randomStart", on ? 1.0f : 0.0f); syncParams(); };
 
     pitchLbl.setText ("Pitch Range");
     pitchLbl.setTooltip ("Pitch at the bottom and top of the field, in semitones (0 = the sample as it is)");
@@ -326,7 +328,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     cardList = {
         { "boxes", foldBoxes, &boxesFold, { &sampleLbl, &sampleBox, &loadBtn, &deleteSampleBtn, &deleteAllBtn, &muteRow.name, &muteRow.seg, &lockLbl, &lockToggle } },
         { "microphone", foldMic, &micFold, { &rangeLbl, &rangeSlider, &rangeVal, &autoRow.name, &autoRow.seg, &centreBtn, &pickBtn } },
-        { "sound", foldSound, &soundFold, { &modeLbl, &modeSeg, &pitchRow.name, &pitchRow.seg, &panRow.name, &panRow.seg, &micPanRow.name, &micPanRow.seg } },
+        { "sound", foldSound, &soundFold, { &modeLbl, &modeSeg, &randomRow.name, &randomRow.seg, &pitchRow.name, &pitchRow.seg, &panRow.name, &panRow.seg, &micPanRow.name, &micPanRow.seg } },
         { "sampling", foldSampling, &samplingFold, { &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recStartLbl, &recThreshold, &recStartVal, &recBtn } },
         { "sessions", foldSessions, &sessionsFold, { &sessionRow } },
         { "settings", foldSettings, &settingsFold, { &pitchLbl, &pitchVal, &pitchRange, &pitchScale, &gridLbl, &gridBox, &scaleBox, &bgLbl, &bgBtn, &guidesBtn,
@@ -525,7 +527,13 @@ void InspectorContent::syncParams()
     pitchRow.seg.setState (model.flag ("pitchOn"));
     panRow.seg.setState (model.flag ("panOn"));
     micPanRow.seg.setState (model.flag ("panFromMic"));
-    for (Component* c : std::initializer_list<Component*> { &micPanRow.name, &micPanRow.seg }) { c->setEnabled (model.flag ("panOn")); c->setAlpha (c->isEnabled() ? 1.0f : 0.45f); }
+    randomRow.seg.setState (model.flag ("randomStart"));
+    auto enableRow = [] (ToggleRow& r, bool on)
+    {
+        for (Component* c : std::initializer_list<Component*> { &r.name, &r.seg }) { c->setEnabled (on); c->setAlpha (on ? 1.0f : 0.45f); }
+    };
+    enableRow (micPanRow, model.flag ("panOn"));
+    enableRow (randomRow, mode == (int) Mode::Stutter);
     limiterRow.seg.setState (model.flag ("limiter"));
 }
 
@@ -707,6 +715,8 @@ int InspectorContent::layOutSound (Rectangle<int> card)   // closed, the Mode
     labelled (f, modeLbl, modeSeg, nullptr, 44, 0, 22);
     separator (f);
     f.y -= 2;
+    row (f, randomRow);
+    cards.separator (f.y);
     row (f, pitchRow);
     cards.separator (f.y);
     row (f, panRow);

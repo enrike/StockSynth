@@ -90,6 +90,7 @@ private:
     std::atomic<float>* pPanOn = nullptr;
     std::atomic<float>* pLimiter = nullptr;
     std::atomic<float>* pPanFromMic = nullptr;
+    std::atomic<float>* pRandomStart = nullptr;
 
     void endRecordingsOfAnotherRate();       // SAMPLING and Rec WAV (ixi guide §6); message thread
     std::atomic<double> currentSampleRate { 44100.0 }, recordingRate { 44100.0 };

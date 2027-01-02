@@ -126,6 +126,7 @@ public:
     juce::String scopeText() const { return boxesBadge.getText(); }
     bool scopeIsAll() const { return boxesAll; }
     bool muteMixed() const { return muteRow.seg.isMixed(); }
+    bool randomStartEnabled() const { return randomRow.seg.isEnabled(); }
     bool muteShownOn() const { return muteRow.seg.getState(); }
     ixi::SessionRow sessionRow { "StockSynth" };
     juce::ComboBox sampleBox;
@@ -181,6 +182,7 @@ private:
     ixi::ui::RangeSlider pitchRange;
     Txt gridLbl;
     juce::ComboBox gridBox, scaleBox;
+    ToggleRow randomRow { juce::Colour (0xff059669) };
     ToggleRow pitchRow { juce::Colour (0xff059669) }, panRow { juce::Colour (0xff059669) }, micPanRow { juce::Colour (0xff059669) };
 
     // SAMPLING

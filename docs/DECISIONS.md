@@ -208,6 +208,15 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - **`enableMenu`** for Source and for the scale menu.
 - Not yet: the reading without aliasing (row 42) and a Detune per box: the sound engine, to be agreed with the owner. Mirror (row 45) does not apply: no Reverse.
 
+## Random start in Stutter (owner, 2027-01-02, branch `stutter-random-start`)
+
+- `randomStart` parameter, the last in the list, off by default; in the session and the plugin state, and off in the ones without it: what was made before sounds the same.
+  A switch of its own and not a third mode, which would move the automation of `mode`. In SOUND under Mode, greyed out in Loop.
+- At each restart every box begins at a random point, each box its own. The clock (15 a second, the same for all), the 66 ms and the 3 ms crossfade do not change.
+- Away from the silence: only where the sound is less than 40 dB under its loudest moment and goes on for a while. The whole piece fits before the end of the sound;
+  a sound shorter than the piece begins at its start, as without it.
+- The random numbers are not the ones of Auto move, so its paths do not change.
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

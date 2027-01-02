@@ -13,6 +13,7 @@
     "pitchOn": true,
     "panOn": true,
     "panFromMic": false,
+    "randomStart": false,
     "limiter": true,
     "background": "#1e293b",
     "guides": false,
