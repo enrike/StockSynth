@@ -16,8 +16,8 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
 - Then part B, the sound engine, with the session's effort on high (the owner changes it), and not before they say so: row 42, `CleanReader.h` (measure the CPU with every box at its
   highest pitch, and tell the owner before going on if it is a lot); and a Detune per box, which the owner has not decided: bring a proposal, above all for Stutter.
 
-- **`Random start`** (decided by the owner, 2 Jan 2027; DECISIONS.md): built on branch `stutter-random-start`, on `main`; all the tests pass here, also with ASan + UBSan and TSan. Pushed for the owner to try the Linux build (2 Jan, run 53282174196).
-  To check by ear: how it sounds with a long sound and with several boxes; off, Stutter as before.
+- **`Random start`** (DECISIONS.md): branch `stutter-random-start`, tried by the owner (2 Jan 2027: all right) and merged into `main`. Tests, ASan + UBSan and TSan clean.
+- Next: part B (above), on a new branch from `main`.
 
 ## Where things are (2026-12-14)
 
