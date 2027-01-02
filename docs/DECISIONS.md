@@ -200,6 +200,14 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
   Audio/MIDI Settings. An install of before keeps the card that it has saved.
 - The input is the default microphone, and none if there is no microphone: never what the computer plays. Code: `ixi/standalone/SystemSoundCard.h`.
 
+## In line with the guide 0d4a90c (SYNC rows 36 to 41, 46 and 47; 2027-01-02)
+
+- **Cards that move and fold** (guide §3, `CardStack.h`): all six, in the plugin state. `foldedCards` keeps its bits and gets three more, so an older state opens as it was.
+  SOUND closed says the Mode; BOXES and MICROPHONE keep their badges.
+- **`save with sounds`** (guide §5). `Model::findSample`: by the name only when the file at that path is not there, or a `rec-001.wav` of another computer would play this one's.
+- **`enableMenu`** for Source and for the scale menu.
+- Not yet: the reading without aliasing (row 42) and a Detune per box: the sound engine, to be agreed with the owner. Mirror (row 45) does not apply: no Reverse.
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

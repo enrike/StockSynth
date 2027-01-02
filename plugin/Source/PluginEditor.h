@@ -50,6 +50,7 @@ private:
     void chooseSamples();
     void chooseImage();
     void saveSession();
+    void saveWithSounds();
     void importSession();
     void sessionsImported (int index, const juce::String& message);
 

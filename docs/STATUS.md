@@ -1,16 +1,25 @@
 # Status (handoff between Claude sessions)
 
-Guide: 60355c8 (ixi-juce-guide `main`).
+Guide: 0d4a90c (ixi-juce-guide `main`).
 
 Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md and docs/ORIGINAL.md.
 
-## Now (2026-12-27)
+## Now (2027-01-02)
 
-- `main` (ff38da3) has everything up to `next-version-7` ([pull request 8](https://github.com/enrike/StockSynth/pull/8)): the owner tried it, all right; the full build
-  passed on the three platforms (run 52092550265).
-- Branch `release-0.3.0`: the number in CMakeLists.txt, 0.3.0, and this note. To do, in this order: the owner says "sube"; push and full build (manual run); merge when the
-  owner says so; then the owner makes the tag `v0.3.0` on `main`.
-- In the Release notes, by hand (the generated ones do not say it): the new scales move the automation of `Scale` recorded in a DAW.
+- v0.3.0 released (tag on `main`, cc160f7, [pull request 9](https://github.com/enrike/StockSynth/pull/9)): the three packages and the notes, with the warning about the
+  automation of `Scale`, are in the Release.
+- Branch `next-version-8` (on GitHub, 8fa1ce7, on `main`): part A of StockSynth's turn (the guide session's list, confirmed by the owner, 2 Jan 2027): SYNC rows 36 to 41, 46 and 47
+  (cards that move and fold, `save with sounds`, names with a dot and full disks, the limiter, `enableMenu`, `CLAUDE.md`). All the tests pass here; Linux build to try: run 53277254351
+  (look at its result, and at the sanitizers': run `scripts/asan-build.sh` and `scripts/tsan-build.sh` again if this note does not say that they passed). The guide session knows that it
+  is pushed; tell it once more when it is merged. To do: the owner tries it, and says "mergea". The owner lets this branch be pushed without asking, unless there is a problem in sight.
+  To check by the owner: the cards (drag, fold, Esc, order kept after closing the app), `save with sounds` and opening the file, the keys after choosing Source in its menu and `R`.
+- Then part B, the sound engine, with the session's effort on high (the owner changes it), and not before they say so: row 42, `CleanReader.h` (measure the CPU with every box at its
+  highest pitch, and tell the owner before going on if it is a lot); and a Detune per box, which the owner has not decided: bring a proposal, above all for Stutter.
+
+- Also in part B, decided by the owner (2 Jan 2027): **`Random start`**, a switch in SOUND that is enabled only while the Mode is Stutter (greyed out in Loop). On: at each restart (15 times a
+  second) every box jumps to a random point of its sound, each box its own, instead of always playing the first 66 ms. Proposed with it: off at first, and in sessions, presets and states
+  without it, so that they sound the same; a parameter of its own, the last in the list (a third mode would move the automation of `mode`); no click at the jumps; keep away from the
+  silent parts of a sound. The size of the piece stays at 66 ms for now. It goes together with what the Detune does in Stutter. Tell the guide session.
 
 ## Where things are (2026-12-14)
 
@@ -130,4 +139,3 @@ A fresh session needs `apt install` of the JUCE Linux packages (README) plus `li
 ## Pending
 
 - v0.1.0's Release notes are empty: the owner adds the macOS (unsigned) text of guide §8 on the web.
-- The owner tries `next-version`; merge and a next release (version bump in CMakeLists.txt first) when asked.

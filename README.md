@@ -35,7 +35,8 @@ app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
 - **Background image** (SETTINGS, or drop a PNG / JPG on the window): a score, a graphic score, a map or a photo
   behind the field to play over. It is only seen; Amount and Fit (Stretch / Crop) set how. Sessions link it, like the samples.
 - **Sessions** store the 16 boxes, the microphone, the settings and the list of samples; you can switch between
-  them while playing.
+  them while playing. **save with sounds** puts a session, its sounds and its image in one `.ixisession` file, to keep it or
+  take it to another computer.
 - **Presets.** Four sessions inside the app (Calm, Rhythm, Melody, Extreme) that play with your own samples.
 - **Sampling** records an audio input, StockSynth's own output or both into a new sample (up to 1 minute), which
   is added to the library and given to the selected boxes (every box when none is selected). **Start at** waits for the sound before recording.
@@ -134,7 +135,7 @@ the first time (see Install).
 | `plugin/Source/SampleRecorder.*` | SAMPLING recorder (into `Music/StockSynth/recordings/rec-NNN.wav`), same as the other ixi apps |
 | `plugin/Source/PluginEditor.*` | Layout, keyboard, file dialogs, drag and drop |
 | `plugin/Source/ui/FieldComponent.*` | The field: boxes, microphone and circle, pitch guides, selection, tooltips |
-| `plugin/Source/ui/InspectorComponent.*` | Right panel: BOXES / MICROPHONE / SOUND / SAMPLING / SESSIONS / SETTINGS (the last three fold) |
+| `plugin/Source/ui/InspectorComponent.*` | Right panel: BOXES / MICROPHONE / SOUND / SAMPLING / SESSIONS / SETTINGS, cards that move and fold |
 | `plugin/Source/ui/TopBar.*`, `ui/HelpOverlay.*` | Top bar (Play / Stop, sounding boxes, meters, Vol, Rec WAV) and the help |
 | `plugin/Source/StandaloneApp.cpp` | Custom standalone app: Options only has the audio settings; JACK on Linux when a server runs |
 | `plugin/Source/ixi/` | Shared parts from [ixi-juce-guide](https://github.com/enrike/ixi-juce-guide) (look, sessions, toasts, standalone window) |

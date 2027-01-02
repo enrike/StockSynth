@@ -669,6 +669,8 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
 SampleItem* Model::findSample (const SampleRef& ref)
 {
     for (auto& s : library) if (ref.path.isNotEmpty() && s->path == ref.path) return s.get();
+    // by its name only when the file is not there: another computer's rec-001.wav is not this one's (ixi guide §5)
+    if (File::isAbsolutePath (ref.path) && File (ref.path).existsAsFile()) return nullptr;
     const String fileName = ref.name;
     for (auto& s : library)
         if (fileName.isNotEmpty() && (fileNameOf (*s).equalsIgnoreCase (fileName) || s->name.equalsIgnoreCase (fileName)))
@@ -1071,10 +1073,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
             SampleRef ref { s["name"].toString(), s["path"].toString() };
             if (ref.name.isEmpty()) ref.name = ref.path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
             if (isBuiltIn (ref.path) && addBuiltInSound() != nullptr) { refs.push_back (ref); continue; }
-            File f;
-            if (File::isAbsolutePath (ref.path) && File (ref.path).existsAsFile()) f = File (ref.path);
-            else if (sessionFile != File() && ref.name.isNotEmpty() && sessionFile.getSiblingFile (ref.name).existsAsFile())
-                f = sessionFile.getSiblingFile (ref.name);   // moved together with the session file
+            const File f = ixi::SessionStore::resolveFile (s, sessionFile, ref.name);   // there, or moved together with the session file
             if (f != File()) ref.path = f.getFullPathName();
             bool loaded = false;
             for (auto& it : library) loaded |= it->path == ref.path;
@@ -1233,6 +1232,8 @@ void Model::resetToDefault()
     ++imageGeneration;
     guidesVisible = false;
     tooltipOn = true;
+    foldedCards = kFoldedAtFirst;   // the panel too; `new session` leaves it as it is
+    cardOrder.clear();
     notifySettings();
     notifyBoxes();
     notifyToast ("Reset to default: every setting (boxes, samples and sessions kept).");
@@ -1277,6 +1278,7 @@ ValueTree Model::toValueTree() const
     takeImageData (current, images);
     v.setProperty ("session", JSON::toString (current, true), nullptr);
     v.setProperty ("foldedCards", foldedCards, nullptr);
+    if (! cardOrder.isEmpty()) v.setProperty ("cardOrder", cardOrder.joinIntoString (","), nullptr);
     store.toState (v);
     if (v["sessions"].toString().contains ("data:image/"))
     {
@@ -1303,7 +1305,8 @@ void Model::fromValueTree (const ValueTree& v)
         for (int i = 0; i < kNumRecSources; ++i) if (id == kRecSourceIds[i]) recorder.source = i;
     }
     recorder.thresholdDb = jlimit (kRecThresholdOff, 0.0f, (float) (double) v.getProperty ("recThreshold", kRecThresholdOff));
-    foldedCards = jlimit (0, 7, (int) v.getProperty ("foldedCards", 1 | 2));
+    foldedCards = jlimit (0, 63, (int) v.getProperty ("foldedCards", kFoldedAtFirst));
+    cardOrder = StringArray::fromTokens (v["cardOrder"].toString(), ",", "");
     for (int i = 0; i < kNumRecSources; ++i)
         recorder.gainDb[(size_t) i] = jlimit (SampleRecorder::kMinGainDb, SampleRecorder::kMaxGainDb,
                                               (float) (double) v.getProperty ("recGain_" + String (kRecSourceIds[i]), SampleRecorder::defaultGainDb (i)));
