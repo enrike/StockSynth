@@ -405,6 +405,53 @@ void testPitch()
     check (near ((double) (b - a) / SR, 0.1, 0.002), "44.1 kHz sample plays at its own rate");
 }
 
+void testCleanReading()
+{
+    // a sound played faster than recorded: what no longer fits is not heard, what fits keeps its level; with the copies and without them
+    auto tone = [] (double part, int copies)   // a tone at `part` of the sample rate
+    {
+        auto d = makeSample ((int) (SR * 6), SR, [part] (int i) { return 0.5f * (float) std::sin (2 * PI * part * i); }, copies == 2);
+        if (copies) check (d->makeSlower() && d->slower.count() >= 2, "clean reading: the copies are made");
+        return d;
+    };
+    auto play = [] (const SampleData& d, double st, double seconds, double stEnd)   // the left channel, without its start
+    {
+        Rig r;
+        r.e->samples[5].store (&d);
+        r.p.pitchOn = true; r.p.pitchMin = -36; r.p.pitchMax = (float) st;
+        r.box (0, 0.5f, 1.0f, 5);
+        r.mic (0.5f, 1.0f);
+        r.run (r.frames (0.3));
+        const size_t from = r.L.size();
+        r.p.pitchMax = (float) stEnd;
+        r.run (r.frames (seconds));
+        return std::vector<float> (r.L.begin() + (long) from, r.L.end());
+    };
+    auto level = [] (const std::vector<float>& x, double full) { double s = 0; for (float v : x) s += (double) v * v; return 10 * std::log10 (s / (double) x.size() / (full * full * 0.5) + 1e-20); };
+    for (int copies : { 0, 1, 2 })   // none, mono, stereo
+    {
+        const double full = copies == 2 ? 0.5 : 0.5 * CENTRE;
+        const std::string how = copies == 0 ? " (no copies)" : copies == 1 ? " (mono)" : " (stereo)";
+        struct Case { double st, folds, fits; };
+        for (const Case c : { Case { 12, 0.3, 0.18 }, Case { 13, 0.3, 0.17 }, Case { 24, 0.17, 0.09 }, Case { 25, 0.16, 0.085 }, Case { 36, 0.1, 0.045 } })
+        {
+            const double bad = level (play (*tone (c.folds, copies), c.st, 0.3, c.st), full), good = level (play (*tone (c.fits, copies), c.st, 0.3, c.st), full);
+            check (bad < -55, "clean reading: +" + std::to_string (c.st) + " st, what does not fit at " + std::to_string (bad) + " dB" + how);
+            check (std::abs (good) < 0.5, "clean reading: +" + std::to_string (c.st) + " st, what fits at " + std::to_string (good) + " dB" + how);
+        }
+    }
+    // up to the speed of the recording nothing changes, and a glide through every octave gives the same with the copies as without them
+    const auto plain = tone (0.03, 0), copied = tone (0.03, 1);
+    check (play (*plain, 0, 0.3, 0) == play (*copied, 0, 0.3, 0), "clean reading: at the original pitch the copies are not used");
+    const auto a = play (*plain, 0, 0.4, 36), b = play (*copied, 0, 0.4, 36);
+    float off = 0;
+    for (size_t i = 0; i < a.size(); ++i) off = std::max (off, std::abs (a[i] - b[i]));
+    check (off < 0.002f, "clean reading: a glide of three octaves, " + std::to_string (off) + " off at the most");
+    // asked to stop: no copies, and it says so
+    const auto s = tone (0.03, 1);
+    check (! s->makeSlower ([] { return true; }) && s->slower.count() == 0, "clean reading: it stops when asked to");
+}
+
 void testPan()
 {
     Rig r;
@@ -615,6 +662,7 @@ void testStress()
     // every box, every mode, a moving microphone, stereo samples, changing pitch range: finite and bounded
     Rig r;
     auto st = makeSample ((int) (SR * 0.3), SR, [] (int i) { return 0.9f * (float) std::sin (i * 0.05); }, true);
+    st->makeSlower();
     r.e->samples[4].store (st.get());
     r.p.autoMove = true; r.p.pitchOn = true; r.p.panOn = true; r.p.range = MAX_RANGE;
     for (int b = 0; b < NUM_BOXES; ++b) r.box (b, 0.2f + 0.2f * (float) (b % 4), 0.2f + 0.2f * (float) (b / 4), b % 2 == 0 ? 4 : 1);
@@ -645,6 +693,7 @@ int main (int argc, char** argv)
     testStutter();
     testRandomStart();
     testPitch();
+    testCleanReading();
     testPan();
     testPanFromMic();
     testMuteAndStop();

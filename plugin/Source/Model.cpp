@@ -493,6 +493,7 @@ static std::unique_ptr<SampleItem> decodeSample (AudioFormatReader& reader, cons
         if (! reader.read (dest, nch, pos, std::min (kLoadChunk, len - pos))) return nullptr;
     }
     d->findLoud();
+    if (! d->makeSlower (stop)) return nullptr;
     auto item = std::make_unique<SampleItem>();
     item->duration = len / reader.sampleRate;
     const int block = std::max (1, len / NUM_PEAKS);

@@ -56,8 +56,8 @@ Everything that sounds runs on the audio thread (guide §6), so it works with th
     (DECISIONS.md): only for what was made with it.
   - **Loop** (key 2, mode 2, default): seamless loop of the whole sample (5 ms crossfade at the loop point).
 - **Pitch** follows the box while it moves, in every mode (decision 6): resampling at
-  `2^(semitones/12) · fileRate / outputRate` with cubic Hermite (as Lauki / SpinDrum), the rate smoothed to avoid
-  zipper noise. Pitch off → 0 semitones (fixes §6.2). Pan off → centre. Equal-power pan as Lauki.
+  `2^(semitones/12) · fileRate / outputRate` with cubic Hermite (as Lauki / SpinDrum) up to the speed of the recording and, over it, without
+  aliasing (`CleanReader.h` of the guide, from `HalfSpeedCopies.h` more than an octave up); the rate smoothed to avoid zipper noise. Pitch off → 0 semitones (fixes §6.2). Pan off → centre. Equal-power pan as Lauki.
 - **Mute** (double-click): 20 ms fade to silence; unmute restarts the box like an entering one.
 - **Play / Stop** (`play` parameter, decision 11): stop fades every voice out in 30 ms (guide §6) and resets them;
   play starts the boxes inside the circle.

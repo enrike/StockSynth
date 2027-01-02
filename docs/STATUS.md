@@ -17,12 +17,8 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
   highest pitch, and tell the owner before going on if it is a lot); and a Detune per box, which the owner has not decided: bring a proposal, above all for Stutter.
 
 - **`Random start`** (DECISIONS.md): branch `stutter-random-start`, tried by the owner (2 Jan 2027: all right) and merged into `main`. Tests, ASan + UBSan and TSan clean.
-- **Part B started**: branch `clean-reading` (local, from `main`): `CleanReader.h` in `StockEngine::readHead`. Engine tests pass at the three rates; the plugin tests are not run
-  yet, and a test of the aliasing is missing. What does not fit goes from 0 dB to -70 dB or less (a 15 kHz tone at +12, 8 kHz at +24, 5 kHz at +36).
-  CPU, one core of a 2.3 GHz Xeon, 16 boxes sounding at the top, sound and device at 48 kHz: 1 % before; now 8 % at +12 st, 15 % at +24, 28 % at +36 (55 % with both at 96 kHz).
-  Boxes in their first places with Pitch Range +/-12: 1 % (Range 128) and 4 % (Range 254).
-  Tried apart, not in the repo: copies of each sound at half, a quarter... of the speed, made when it is loaded, and `CleanReader` only from 1 to 2 times: never over 9 % (17 % at 96 kHz),
-  as clean; the sounds take twice the memory. **The owner has to choose** before going on. If it is the copies, the code belongs in the guide: propose it to its session.
+- **Part B, reading without aliasing**: branch `clean-reading` (local, from `main`), see DECISIONS.md. `CleanReader.h` and, chosen by the owner for the CPU, `dsp/HalfSpeedCopies.h`.
+  All the tests pass (new: what does not fit, what fits, a glide with and without copies). Not pushed: the owner has not listened to it yet.
 - Then: the proposal of a Detune per box.
 
 ## Where things are (2026-12-14)

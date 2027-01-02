@@ -25,6 +25,7 @@
 
 #include "../ixi/snippets/PitchGrid.h"
 #include "../ixi/source/CleanReader.h"
+#include "HalfSpeedCopies.h"
 
 namespace stocksynth
 {
@@ -47,6 +48,7 @@ using ixi::pitchLabelStepCents;
 
 constexpr int NUM_BOXES = 16;          // as the original (decision 2)
 constexpr int MAX_SAMPLES = 512;       // sample library slots
+constexpr double MAX_PITCH = 36.0;     // semitones, the end of Pitch Range
 constexpr int CONTROL_N = 32;          // control period in samples
 
 constexpr float FIELD_H = 600.0f;      // field height in units (the original's stage height)
@@ -96,6 +98,9 @@ struct SampleData
     std::vector<int> loud;       // where Random start may begin: the pieces that are not silent, in order (findLoud)
     std::atomic<bool> retired { false };   // set when deleted; freed when status.retiredRefs is 0
 
+    ixi::HalfSpeedCopies slower; // what the clean reading reads from one octave up (makeSlower)
+    /** Fills `slower`; once the sound is complete, before the engine gets it. Allocates. false: `stop` asked to leave it. */
+    bool makeSlower (const std::function<bool()>& stop = {});
     void findLoud();             // fills `loud`; once the sound is complete, before the engine gets it. Allocates
 };
 

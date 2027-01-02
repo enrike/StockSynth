@@ -287,6 +287,7 @@ struct Runner : private Timer
                 check (m.library[0]->name == "music_box", "two samples loaded, natural order (music_box first)");
                 check (m.library[0]->data->len == 425984 || m.library[0]->duration > 9.6, "music_box: 9.66 s ("
                        + String (m.library[0]->duration, 2) + ")");
+                check (m.library[0]->data->slower.count() > 0, "the copies for the clean reading are made when a sound is loaded");
                 check (m.currentSampleId == m.library[0]->id, "the first one loaded is the current sound");
                 bool all = true;
                 for (auto& b : m.boxes) all &= b.sampleId == m.library[0]->id;

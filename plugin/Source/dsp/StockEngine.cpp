@@ -57,6 +57,12 @@ inline float clampAspect (float a) noexcept { return std::isfinite (a) ? std::cl
 
 float dbToGain (float db) noexcept { return db <= MIN_DB ? 0.0f : std::pow (10.0f, db / 20.0f); }
 
+bool SampleData::makeSlower (const std::function<bool()>& stop)
+{
+    // for a device at 44.1 kHz; on a slower one the highest sounds only take more CPU
+    return slower.make (c0.data(), stereo ? c1.data() : nullptr, len, std::exp2 (MAX_PITCH / 12.0) * sr / 44100.0, stop);
+}
+
 void SampleData::findLoud()
 {
     loud.clear();
@@ -345,11 +351,7 @@ float StockEngine::readHead (const Voice& v, Head& h, float& right) const noexce
     if (mix > 0.0f)
     {
         float cl = 0, cr = 0;
-        clean.read (c0, c1, d->len, h.pos, v.rate, cl, cr, [=] (int k, float& x, float& y)   // past the ends: the first or the last sample, as hermite()
-        {
-            const int i = k < 0 ? 0 : d->len - 1;
-            x = c0[i]; y = c1[i];
-        });
+        d->slower.read (clean, c0, c1, d->len, h.pos, v.rate, cl, cr);
         l += mix * (cl - l);
         right += mix * (cr - right);
     }
