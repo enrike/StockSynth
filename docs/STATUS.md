@@ -8,15 +8,15 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
 
 - v0.3.0 released (tag on `main`, cc160f7, [pull request 9](https://github.com/enrike/StockSynth/pull/9)): the three packages and the notes, with the warning about the
   automation of `Scale`, are in the Release.
-- Branch `next-version-8` (on GitHub, 8fa1ce7, on `main`): part A of StockSynth's turn (the guide session's list, confirmed by the owner, 2 Jan 2027): SYNC rows 36 to 41, 46 and 47
+- `next-version-8` merged into `main` (2 Jan, [pull request 10](https://github.com/enrike/StockSynth/pull/10)): part A of StockSynth's turn (the guide session's list, confirmed by the owner, 2 Jan 2027): SYNC rows 36 to 41, 46 and 47
   (cards that move and fold, `save with sounds`, names with a dot and full disks, the limiter, `enableMenu`, `CLAUDE.md`). All the tests pass here; Linux build to try: run 53277254351
   (passed). ASan + UBSan and TSan: clean (8fa1ce7, 2 Jan). The guide session knows that it
-  is pushed; tell it once more when it is merged. The owner tried the Linux build: all right (2 Jan). To do: "mergea". The owner lets this branch be pushed without asking, unless there is a problem in sight.
+  is pushed; and merged. The owner tried the Linux build: all right (2 Jan).
   To check by the owner: the cards (drag, fold, Esc, order kept after closing the app), `save with sounds` and opening the file, the keys after choosing Source in its menu and `R`.
 - Then part B, the sound engine, with the session's effort on high (the owner changes it), and not before they say so: row 42, `CleanReader.h` (measure the CPU with every box at its
   highest pitch, and tell the owner before going on if it is a lot); and a Detune per box, which the owner has not decided: bring a proposal, above all for Stutter.
 
-- **`Random start`** (decided by the owner, 2 Jan 2027; DECISIONS.md): built on branch `stutter-random-start`, on `next-version-8`; all the tests pass here, also with ASan + UBSan and TSan. Pushed for the owner to try the Linux build (2 Jan, run 53282174196).
+- **`Random start`** (decided by the owner, 2 Jan 2027; DECISIONS.md): built on branch `stutter-random-start`, on `main`; all the tests pass here, also with ASan + UBSan and TSan. Pushed for the owner to try the Linux build (2 Jan, run 53282174196).
   To check by ear: how it sounds with a long sound and with several boxes; off, Stutter as before.
 
 ## Where things are (2026-12-14)
