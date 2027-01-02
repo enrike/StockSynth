@@ -205,6 +205,7 @@ Params Model::engineParams() const
     p.pitchOn = flag ("pitchOn");
     p.panOn = flag ("panOn");
     p.panFromMic = flag ("panFromMic");
+    p.randomStart = flag ("randomStart");
     p.play = flag ("play");
     p.autoMove = flag ("autoMove");
     return p;
@@ -491,6 +492,7 @@ static std::unique_ptr<SampleItem> decodeSample (AudioFormatReader& reader, cons
         float* dest[2] = { d->c0.data() + pos, nch > 1 ? d->c1.data() + pos : nullptr };
         if (! reader.read (dest, nch, pos, std::min (kLoadChunk, len - pos))) return nullptr;
     }
+    d->findLoud();
     auto item = std::make_unique<SampleItem>();
     item->duration = len / reader.sampleRate;
     const int block = std::max (1, len / NUM_PEAKS);
@@ -844,6 +846,7 @@ var Model::toSessionJson() const
     settings->setProperty ("masterVolumeDb", std::round (param ("masterVolume") * 10.0f) / 10.0f);
     settings->setProperty ("range", std::round (param ("range")));
     settings->setProperty ("mode", kModeIds[jlimit (0, kNumModes - 1, (int) std::lround (param ("mode")))]);
+    settings->setProperty ("randomStart", flag ("randomStart"));
     settings->setProperty ("pitchMin", (int) std::lround (param ("pitchMin")));
     settings->setProperty ("pitchMax", (int) std::lround (param ("pitchMax")));
     settings->setProperty ("pitchGrid", kPitchGridIds[(int) pitchGridFromIndex ((int) std::lround (param ("pitchGrid")))]);
@@ -1032,6 +1035,7 @@ void Model::applySettingsJson (const var& g, bool withImage)
     int mode = kDefaultMode;
     for (int i = 0; i < kNumModes; ++i) if (g["mode"].toString() == kModeIds[i]) mode = i;
     setParam ("mode", (float) mode);
+    setParam ("randomStart", (bool) g["randomStart"] ? 1.0f : 0.0f);   // older sessions and presets: off
     int lo = (int) std::lround (num (g["pitchMin"], -36, 36, -12)), hi = (int) std::lround (num (g["pitchMax"], -36, 36, 12));
     if (lo >= hi) { lo = -24; hi = 24; }
     setParam ("pitchMin", (float) lo);

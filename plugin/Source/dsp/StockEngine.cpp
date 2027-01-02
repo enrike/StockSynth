@@ -57,6 +57,40 @@ inline float clampAspect (float a) noexcept { return std::isfinite (a) ? std::cl
 
 float dbToGain (float db) noexcept { return db <= MIN_DB ? 0.0f : std::pow (10.0f, db / 20.0f); }
 
+void SampleData::findLoud()
+{
+    loud.clear();
+    const int block = std::max (1, (int) std::lround (LOUD_BLOCK_S * sr));
+    std::vector<double> power;
+    power.reserve ((size_t) (len / block + 1));
+    double most = 0;
+    for (int from = 0; from < len; from += block)
+    {
+        const int to = std::min (len, from + block);
+        double sum = 0;
+        for (int i = from; i < to; ++i)
+        {
+            const double a = c0[(size_t) i], b = stereo ? c1[(size_t) i] : 0.0;
+            sum += a * a + b * b;
+        }
+        power.push_back (sum / (to - from));
+        if (std::isfinite (power.back())) most = std::max (most, power.back());
+    }
+    const double least = most * std::pow (10.0, -LOUD_BELOW_DB / 10.0);
+    auto sounds = [&] (size_t i) { return i < power.size() && power[i] > 0 && power[i] >= least; };
+    // not where a sound is about to end: half of what comes next has to sound too. A sound of clicks alone has no such place: any click
+    for (const size_t enough : { LOUD_AHEAD / 2, (size_t) 1 })
+    {
+        for (size_t i = 0; i < power.size(); ++i)
+        {
+            size_t n = 0;
+            for (size_t k = 0; k < LOUD_AHEAD; ++k) if (sounds (i + k)) ++n;
+            if (sounds (i) && n >= enough) loud.push_back ((int) i * block);
+        }
+        if (! loud.empty()) break;
+    }
+}
+
 // ------------------------------------------------------------------ geometry
 double StockEngine::pitchFor (float y, const Params& p) noexcept
 {
@@ -123,6 +157,8 @@ void StockEngine::prepare (double sampleRate) noexcept
     gapN = std::max (1.0, GAP_S * sr);
     stutterN = std::max (1.0, std::round (sr / STUTTER_HZ));
     rng = seed != 0 ? seed : 1u;
+    grainRng = rng ^ 0x9e3779b9u;
+    if (grainRng == 0) grainRng = 1u;
     frameCounter = 0;
     autoWasOn = false;
     micX = mic.x.load (relaxed);
@@ -140,11 +176,11 @@ void StockEngine::reset() noexcept
     status.retiredRefs.store (0, relaxed);
 }
 
-float StockEngine::nextRandom() noexcept
+float StockEngine::nextRandom (uint32_t& state) noexcept
 {
     // xorshift32: the same seed gives the same Auto move path (tests)
-    rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
-    return (float) (rng >> 8) / 16777216.0f;
+    state ^= state << 13; state ^= state >> 17; state ^= state << 5;
+    return (float) (state >> 8) / 16777216.0f;
 }
 
 // ------------------------------------------------------------------ microphone
@@ -157,13 +193,13 @@ void StockEngine::newPath (const Params& p) noexcept
     // previous path in units
     const float p0x = path.p3x * W, p0y = path.p3y * H;
     const float oldP2x = path.p2x * W, oldP2y = path.p2y * H;
-    const float dx = AUTO_MARGIN + nextRandom() * (W - 2 * AUTO_MARGIN);
-    const float dy = AUTO_MARGIN + nextRandom() * (H - 2 * AUTO_MARGIN);
+    const float dx = AUTO_MARGIN + nextRandom (rng) * (W - 2 * AUTO_MARGIN);
+    const float dy = AUTO_MARGIN + nextRandom (rng) * (H - 2 * AUTO_MARGIN);
     const float vx = dx - p0x, vy = dy - p0y;
     const float vlen = std::sqrt (vx * vx + vy * vy);
     const float loop = vlen * AUTO_LOOPINESS / 25.0f;
     const float p1x = restrainX (p0x + (p0x - oldP2x)), p1y = restrainY (p0y + (p0y - oldP2y));   // smooth join
-    const float rx = (nextRandom() * 2.0f - 1.0f) * loop, ry = (nextRandom() * 2.0f - 1.0f) * loop;
+    const float rx = (nextRandom (rng) * 2.0f - 1.0f) * loop, ry = (nextRandom (rng) * 2.0f - 1.0f) * loop;
     const float p2x = restrainX (p0x + vx * 2.0f / 3.0f + rx), p2y = restrainY (p0y + vy * 2.0f / 3.0f + ry);
     auto len = [] (float ax, float ay, float bx, float by) { return std::sqrt ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)); };
     path.p0x = p0x / W; path.p0y = p0y / H;
@@ -210,7 +246,18 @@ void StockEngine::moveMic (const Params& p) noexcept
 }
 
 // ------------------------------------------------------------------ voices
-void StockEngine::startVoice (int b, const SampleData* d, int idx) noexcept
+double StockEngine::grainStart (const SampleData& d, double rate, const Params& p) noexcept
+{
+    if (p.mode != Mode::Stutter || ! p.randomStart || d.loud.empty()) return 0.0;
+    // the whole grain, with its crossfade, has to fit before the end of the sound
+    const double latest = (double) (d.len - 1) - (stutterN + grainXfN + endFadeN) * rate;
+    if (latest <= 0) return 0.0;
+    const auto n = std::upper_bound (d.loud.begin(), d.loud.end(), (int) latest) - d.loud.begin();
+    if (n == 0) return latest;                                     // it only sounds at its very end
+    return d.loud[std::min ((size_t) (nextRandom (grainRng) * (float) n), (size_t) n - 1)];
+}
+
+void StockEngine::startVoice (int b, const SampleData* d, int idx, const Params& p) noexcept
 {
     auto& v = voice[(size_t) b];
     const float gT = v.gT;
@@ -221,7 +268,7 @@ void StockEngine::startVoice (int b, const SampleData* d, int idx) noexcept
     v.on = true;
     v.data = d;
     v.sampleIdx = idx;
-    v.main = { 0.0, 1.0f, 0.0f, true };
+    v.main = { grainStart (*d, rateT, p), 1.0f, 0.0f, true };
     v.env = 0.0f;
     v.envStep = attStep;
     v.g = 0.0f;                    // glides in (a box entering at the edge starts silent anyway)
@@ -259,7 +306,7 @@ void StockEngine::control (const Params& p) noexcept
         const bool want = p.play && d != nullptr && inside && ! muted;
         if (! v.on)
         {
-            if (want) startVoice (b, d, sid);
+            if (want) startVoice (b, d, sid, p);
             continue;
         }
         if (! p.play)            { v.stopping = true; v.swapping = false; v.envStep = -stopStep; }
@@ -318,7 +365,7 @@ void StockEngine::renderSample (Voice& v, const Params& p, float& outL, float& o
             {
                 const double xf = std::min (grainXfN, stutterN * 0.5);
                 if (v.main.on) { v.tail = v.main; v.tail.step = (float) (-1.0 / xf); }
-                v.main = { 0.0, 0.0f, (float) (1.0 / xf), true };
+                v.main = { grainStart (*d, std::max (v.rate, v.rateT), p), 0.0f, (float) (1.0 / xf), true };
             }
             break;
         case Mode::GapLoop:

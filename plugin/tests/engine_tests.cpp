@@ -275,6 +275,102 @@ void testStutter()
     check (r.maxStep() < 0.03f, "stutter: crossfaded restarts");
 }
 
+void testRandomStart()
+{
+    auto starts = [] (Rig& r)   // the ramp says where each grain begins: read it after the crossfade, 0..1 of the sound
+    {
+        std::vector<double> at;
+        const int period = (int) std::round (SR / STUTTER_HZ);
+        for (int k = period + r.frames (0.005); k < (int) r.L.size(); k += period) at.push_back ((r.L[(size_t) k] / CENTRE - 0.1) / 0.8);
+        return at;
+    };
+    auto rig = [] (bool random, int boxNumber)
+    {
+        Rig r ((int) (SR * 2));
+        r.ramp->findLoud();
+        r.p.mode = Mode::Stutter;
+        r.p.randomStart = random;
+        for (int b = 0; b <= boxNumber; ++b) r.box (b, 0.5f, 0.5f, 1);
+        for (int b = 0; b < boxNumber; ++b) r.e->boxes.mute[(size_t) b] = 1;
+        return r;
+    };
+    Rig r = rig (true, 0);
+    r.run (r.frames (8.0));
+    const auto at = starts (r);
+    double lo = 1, hi = 0;
+    int same = 0;
+    for (size_t i = 0; i < at.size(); ++i) { lo = std::min (lo, at[i]); hi = std::max (hi, at[i]); if (i > 0 && near (at[i], at[i - 1], 1e-4)) ++same; }
+    check (at.size() > 100 && lo < 0.1 && hi > 0.85 && hi < 0.97 && same < 5, "random start: all over the sound, and no grain is cut by its end");
+    check (r.maxStep() < 0.03f, "random start: no click at the jumps");
+
+    Rig off = rig (false, 0);
+    off.run (off.frames (2.0));
+    bool begins = true;
+    for (double a : starts (off)) begins = begins && a < 0.01;
+    check (begins, "random start off: always the beginning");
+
+    // the same whatever the block
+    Rig small = rig (true, 0);
+    small.run (small.frames (1.0), 37);
+    bool equal = true;
+    for (size_t i = 0; i < small.L.size(); ++i) equal = equal && small.L[i] == r.L[i];
+    check (equal, "random start: the same with another block size");
+
+    // each box its own: two at the same place are not twice one of them
+    Rig two = rig (true, 0);
+    two.box (1, 0.5f, 0.5f, 1);
+    two.run (two.frames (2.0));
+    int apart = 0;
+    const int period = (int) std::round (SR / STUTTER_HZ);
+    for (int k = period * 2 - 10; k < (int) two.L.size(); k += period)
+    {
+        const double a = two.e->status.phase[0].load(), b = two.e->status.phase[1].load();
+        if (! near (a, b, 1e-3)) ++apart;
+        two.run (period);
+        if (apart > 3 || k > period * 60) break;
+    }
+    check (apart > 3, "random start: each box its own point");
+
+    // a sound with silence around: every grain sounds
+    Rig s;
+    auto hole = makeSample ((int) (SR * 3), SR, [] (int i) { const double t = i / SR; return t > 1.0 && t < 1.3 ? 0.5f * (float) std::sin (2 * PI * 440 * t) : 0.0f; });
+    hole->findLoud();
+    s.e->samples[2].store (hole.get());
+    s.p.mode = Mode::Stutter; s.p.randomStart = true;
+    s.box (0, 0.5f, 0.5f, 2);
+    s.run (s.frames (4.0));
+    float least = 1;
+    for (int k = period; k + period < (int) s.L.size(); k += period) least = std::min (least, s.peak ((size_t) k + (size_t) s.frames (0.003), (size_t) (k + period)));
+    check (least > 0.1f, "random start: never in the silence (" + std::to_string (least) + ")");
+
+    // clicks alone: every grain has one
+    auto clicks = makeSample ((int) (SR * 3), SR, [] (int i) { return i % (int) (SR * 0.5) < (int) (SR * 0.004) ? 0.5f : 0.0f; });
+    clicks->findLoud();
+    check (! clicks->loud.empty() && clicks->loud.size() <= 12, "random start: a sound of clicks begins at them");
+
+    // silence, a sound shorter than a grain, one that only sounds at its end, and the highest pitch
+    for (int kind = 0; kind < 4; ++kind)
+    {
+        Rig e;
+        const int len = (int) (SR * (kind == 1 ? 0.03 : 0.5));
+        auto d = makeSample (len, SR, [kind, len] (int i) { return kind == 0 || (kind == 2 && i < len - (int) (SR * 0.02)) ? 0.0f : 0.5f; });
+        d->findLoud();
+        e.e->samples[2].store (d.get());
+        e.p.mode = Mode::Stutter; e.p.randomStart = true;
+        e.p.pitchOn = kind == 3; e.p.pitchMin = -36; e.p.pitchMax = 36;
+        if (kind == 3) e.mic (0.5f, 1.0f);
+        e.box (0, 0.5f, kind == 3 ? 1.0f : 0.5f, 2);
+        e.run (e.frames (1.0));
+        check (e.finite() && (kind == 0) == (e.peak (0, e.L.size()) < 1e-6f), "random start: odd sound " + std::to_string (kind));
+    }
+
+    // it is only for Stutter
+    Rig a = rig (true, 0), b = rig (false, 0);
+    a.p.mode = b.p.mode = Mode::Loop;
+    a.run (a.frames (3.0)); b.run (b.frames (3.0));
+    check (a.L == b.L, "random start: nothing in Loop");
+}
+
 void testPitch()
 {
     // a 0.1 s sample in Gap loop: one octave up plays it in 0.05 s
@@ -547,6 +643,7 @@ int main (int argc, char** argv)
     testGapLoop();
     testPhase();
     testStutter();
+    testRandomStart();
     testPitch();
     testPan();
     testPanFromMic();

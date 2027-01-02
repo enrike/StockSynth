@@ -438,6 +438,29 @@ struct Runner : private Timer
                     m.setPlaying (true);
                     m.notifySettings();
                 }
+                {
+                    // ---- Random start: off at first, only with Stutter, in the session, and off in one that does not say it
+                    auto& c = editor->getInspector().content;
+                    check (! m.flag ("randomStart") && ! c.randomStartEnabled(), "Random start: off at first, greyed out in Loop");
+                    const auto older = m.toSessionJson();
+                    older["settings"].getDynamicObject()->removeProperty ("randomStart");
+                    m.setParam ("mode", (float) Mode::Stutter);
+                    m.setParam ("randomStart", 1.0f);
+                    c.syncParams();
+                    check (c.randomStartEnabled() && m.engineParams().randomStart, "Random start: enabled in Stutter");
+                    const auto with = m.toSessionJson();
+                    render (40, *proc);
+                    field.repaint();
+                    snapshot ("random_start@2x.png", 2.0f);
+                    m.applySessionJson (older, {});
+                    check (! m.flag ("randomStart"), "a session without Random start: off");
+                    m.applySessionJson (with, {});
+                    check (m.flag ("randomStart"), "Random start comes back with the session");
+                    m.setParam ("randomStart", 0.0f);
+                    m.setParam ("mode", (float) kDefaultMode);
+                    m.setPlaying (true);
+                    m.notifySettings();
+                }
                 editor->keyPressed (KeyPress ('x', {}, 'x'));
                 check (! m.flag ("pitchOn"), "X: pitch off");
                 editor->keyPressed (KeyPress ('x', {}, 'x'));

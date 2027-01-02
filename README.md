@@ -29,7 +29,8 @@ app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
 - **Play / Stop** (Space) in the top bar: StockSynth starts stopped. The first time, every box has the sound that comes with the
   app, `music_box`, from the original StockSynth.
 - **Mode**, for every box: **Stutter** restarts the sample 15 times a second, **Loop** loops it seamlessly
-  (keys 1, 2).
+  (keys 1, 2). With **Random start** on (off by default), each restart of Stutter is at a random point of the sound, another one
+  for each box, and never in a silent part.
 - **Pitch Grid.** Off, Cents, Scale or Harmonic, as in Slicer, Lauki and SpinDrum: a dragged box sticks to the
   grid, and with Scale or Harmonic every box plays on it wherever it is.
 - **Background image** (SETTINGS, or drop a PNG / JPG on the window): a score, a graphic score, a map or a photo
