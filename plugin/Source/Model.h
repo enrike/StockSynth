@@ -72,6 +72,7 @@ struct Box
     std::optional<SampleRef> pending;   // sample of a session not loaded yet
     bool mute = false;
     bool lockPan = false, lockPitch = false;   // it does not move sideways / up and down
+    float detune = 0;                   // random detune, +/- semitones (up to 1: 100 cents)
     bool locked() const { return lockPan && lockPitch; }
 };
 
@@ -175,6 +176,9 @@ public:
     std::vector<int> soundTargets (int from, int to) const;
     /** Copies it to them and says so in a toast. Returns how many got it. */
     int copySound (int from, int to);
+    /** All of it (ixi guide §3, "copy all"): the sound and the detune; the place, the mute and the locks stay. */
+    int copyAll (int from, int to);
+    void setDetuneSelected (float semitones);
     /** Lock the pan (or the pitch) of the target boxes: neither dragging nor the arrows move them that way. */
     void setLockSelected (bool pan, bool on);
     /** What the BOXES card acts on (ixi guide §3): the selected boxes, or every box when none is selected. */

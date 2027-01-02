@@ -228,6 +228,16 @@ Numbers refer to the questions in `docs/ORIGINAL.md` §7.
 - From one copy to the next, a third of a semitone with both (14 % there). Under 18 kHz what comes out is the same as without copies to within 62 dB.
 - What was made before sounds a little different when the pitch goes up: to be said in the notes of the Release.
 
+## Detune per box (owner, 2027-01-02, branch `box-detune`)
+
+- As Lauki, SHELL and Clinamen (guide §6): up to ±100 cents, 0 at first, after the grid, `detune` in the session in semitones and only when there is any. In Loop another one at every
+  start and every pass, at once. What was made before sounds the same. Not in the host's list, as Mute and the place of the boxes.
+- **Stutter: it wanders slowly** (owner, after a proposal with a recording that compared it with another detune at each of the 15 restarts a second). Slower than Clinamen's
+  (a target every 0.3 to 1.2 s, 0.15 s to get there): 0.5 to 2 s and 0.4 s, which is what the owner heard and chose.
+- It is drawn also with the detune at 0, so that moving the slider is heard at once, not at the next pass.
+- **Copy all**: a box has now something else to copy, so the right-button drag with Shift is as in the guide (§3): the sound and the detune. Without Shift, as before. From a box with no
+  sound it is always "copy all", and leaves the other one without sound (before, it did nothing).
+
 ## Notes for the guide (brought to ixi-juce-guide, branch `field-whole-window`)
 
 - `templates/ci/build.yml` lags the guide's own text: `actions/checkout@v4`, `upload-artifact@v4`,

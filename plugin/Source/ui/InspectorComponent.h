@@ -167,6 +167,11 @@ private:
     Btn loadBtn { "Load Sample(s)", Btn::dark(), 11.0f };
     ixi::ui::ConfirmButton deleteSampleBtn { "delete", Btn::danger(), 10.0f }, deleteAllBtn { "delete all", Btn::danger(), 10.0f };
     ToggleRow muteRow { juce::Colour (0xffbe123c) };
+    Txt detuneLbl, detuneVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+public:
+    juce::Slider detuneSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // in cents
+    const juce::String& detuneText() const { return detuneVal.getText(); }
+private:
 
     // MICROPHONE
     ixi::ui::Badge micBadge;

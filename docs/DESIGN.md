@@ -58,6 +58,8 @@ Everything that sounds runs on the audio thread (guide §6), so it works with th
 - **Pitch** follows the box while it moves, in every mode (decision 6): resampling at
   `2^(semitones/12) · fileRate / outputRate` with cubic Hermite (as Lauki / SpinDrum) up to the speed of the recording and, over it, without
   aliasing (`CleanReader.h` of the guide, from `HalfSpeedCopies.h` more than an octave up); the rate smoothed to avoid zipper noise. Pitch off → 0 semitones (fixes §6.2). Pan off → centre. Equal-power pan as Lauki.
+- **Detune** of a box (0 to ±100 cents, after the grid; nothing with Pitch off): in Loop and Gap loop drawn at every start and every pass, at once (the pass that fades out keeps
+  its own); in Stutter it wanders: a new target every 0.5 to 2 s, reached with a time constant of 0.4 s.
 - **Mute** (double-click): 20 ms fade to silence; unmute restarts the box like an entering one.
 - **Play / Stop** (`play` parameter, decision 11): stop fades every voice out in 30 ms (guide §6) and resets them;
   play starts the boxes inside the circle.
@@ -94,7 +96,7 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
   microphone follows the mouse and the pointer is a cross. Redraw 15 fps, 60 while dragging or carrying.
 - **Right panel cards**:
   - **BOXES**: what it acts on (`BOX 3`, `3 BOXES`, or `ALL BOXES`, solid amber, when none or all are selected);
-    Sample menu + `Load Sample(s) | delete | delete all`; Mute (mixed: neither side lit) and Lock (PAN | PITCH) in one line.
+    Sample menu + `Load Sample(s) | delete | delete all`; Detune (off, ±1 to ±100 ct); Mute (mixed: neither side lit) and Lock (PAN | PITCH) in one line.
   - **MICROPHONE**: Range (radius); Auto move on / off; "Centre" (put it back in the middle).
   - **SOUND**: Mode (Stutter | Loop); Random start on / off (only in Stutter); Pitch on / off; Pan on / off; Pan from microphone on / off.
   - **SAMPLING** (guide, R), **SESSIONS** (the Session rows), **SETTINGS** (guide order: Pitch Range (min / max,
@@ -115,7 +117,7 @@ As SpinDrum's `Model`: the state and the logic, owned by the processor (survives
 
 - Presets: `presets/*.json`, inside the binary (`SessionStore::addPreset`); sessions without the `samples` key (DECISIONS.md "Presets").
 Guide §5: JSON with `"app": "StockSynth"`, schema version, settings, samples (path + name), the 16 boxes (position,
-sample, mute, `lockPan` / `lockPitch` when on) and the microphone (position, auto move). Name `stocksynth-<sample>-<date>.json`. Switching never
+sample, mute, `lockPan` / `lockPitch` when on, `detune` in semitones when it has any) and the microphone (position, auto move). Name `stocksynth-<sample>-<date>.json`. Switching never
 starts or stops play; the boxes are moved and their sounds follow (a box whose sample changes restarts).
 `new session` puts the boxes back in the 4 × 4 grid with no sample and the microphone in the centre (keeps the
 library); `reset to default` resets the settings, and the panel's cards.

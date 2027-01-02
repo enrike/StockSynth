@@ -167,6 +167,7 @@ void Model::resetBoxes()
         b.sampleId = 0;
         b.pending.reset();
         b.mute = b.lockPan = b.lockPitch = false;
+        b.detune = 0;
         boxChanged (b);
     }
     for (int b = 0; b < NUM_BOXES; ++b) order[(size_t) b] = b;
@@ -247,6 +248,7 @@ void Model::boxChanged (const Box& b)
     t.x[i].store (b.x, relaxed);
     t.y[i].store (b.y, relaxed);
     t.mute[i].store (b.mute ? 1 : 0, relaxed);
+    t.detune[i].store (b.detune, relaxed);
     t.sample[i].store (item != nullptr ? item->engineSlot : -1, std::memory_order_release);
 }
 
@@ -385,6 +387,32 @@ int Model::copySound (int from, int to)
     notifyToast ("Sound of box " + number + " (" + sampleNameOf (src) + ") copied to "
                  + (ids.size() == 1 ? "box " + String (ids[0] + 1) : String ((int) ids.size()) + " boxes") + ".");
     return (int) ids.size();
+}
+
+int Model::copyAll (int from, int to)
+{
+    const auto ids = soundTargets (from, to);
+    if (ids.empty()) return 0;
+    const Box src = *getBox (from);
+    for (int i : ids)
+    {
+        auto& b = boxes[(size_t) i];
+        b.sampleId = src.sampleId;
+        b.pending = src.pending;
+        b.detune = src.detune;
+        boxChanged (b);
+    }
+    notifyBoxes();
+    notifySelection();
+    notifyToast ("Box " + String (from + 1) + " copied to " + (ids.size() == 1 ? "box " + String (ids[0] + 1) : String ((int) ids.size()) + " boxes") + ".");
+    return (int) ids.size();
+}
+
+void Model::setDetuneSelected (float semitones)
+{
+    for (int i : targetBoxes()) { boxes[(size_t) i].detune = jlimit (0.0f, DETUNE_MAX_ST, semitones); boxChanged (boxes[(size_t) i]); }
+    notifyBoxes();
+    notifySelection();
 }
 
 void Model::setLockSelected (bool pan, bool on)
@@ -898,6 +926,7 @@ var Model::toSessionJson() const
         o->setProperty ("mute", b.mute);
         if (b.lockPan) o->setProperty ("lockPan", true);
         if (b.lockPitch) o->setProperty ("lockPitch", true);
+        if (b.detune > 0) o->setProperty ("detune", r4 (b.detune));
         arr.add (var (o.release()));
     }
     for (int i : selected) sel.add (i);
@@ -1102,6 +1131,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         b.mute = (bool) v["mute"];
         b.lockPan = (bool) v["lockPan"];
         b.lockPitch = (bool) v["lockPitch"];
+        b.detune = (float) num (v["detune"], 0, DETUNE_MAX_ST, 0);
         if (keepSounds)
         {
             // each box keeps its sound (also one still missing); one without any takes the current sound

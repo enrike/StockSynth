@@ -64,6 +64,9 @@ constexpr double STUTTER_HZ = 15.0;    // Stutter: restarts per second (the orig
 constexpr double LOUD_BLOCK_S = 0.005;  // Random start: the sound is looked at in pieces this long...
 constexpr double LOUD_BELOW_DB = 40.0;  // ...and the ones this far under the loudest one count as silence
 constexpr size_t LOUD_AHEAD = 6;       // ...and this many pieces, from where a grain begins, are looked at
+constexpr float DETUNE_MAX_ST = 1.0f;   // Detune of a box: up to +/- 100 cents, at random (as Lauki, SHELL and Clinamen)
+constexpr double WANDER_MIN_S = 0.5, WANDER_MAX_S = 2.0;   // Detune in Stutter: how long until it heads somewhere else...
+constexpr double WANDER_TAU = 0.4;     // ...and how slowly it goes there
 constexpr double GAP_S = 0.033;        // Gap loop: silence between two passes (the original's average gap)
 constexpr double GRAIN_XFADE_S = 0.003;// Stutter: crossfade between two grains
 constexpr double LOOP_XFADE_S = 0.005; // Loop: crossfade at the loop point
@@ -110,6 +113,7 @@ struct BoxTable
     std::array<std::atomic<float>, NUM_BOXES> x {}, y {};       // 0..1: left -> right (pan), bottom -> top (pitch)
     std::array<std::atomic<int32_t>, NUM_BOXES> sample {};      // index in the sample table, -1 = none
     std::array<std::atomic<uint8_t>, NUM_BOXES> mute {};
+    std::array<std::atomic<float>, NUM_BOXES> detune {};        // 0..DETUNE_MAX_ST: +/- semitones, after the grid
 };
 
 /** The microphone where the model puts it. With Auto move the engine moves it from there; a new `version`
@@ -178,7 +182,11 @@ public:
     static float gainFor (float d, float range) noexcept;
 
 private:
-    struct Head { double pos = 0; float amp = 0, step = 0; bool on = false; };   // step < 0: fading out
+    struct Head
+    {
+        double pos = 0; float amp = 0, step = 0; bool on = false;   // step < 0: fading out
+        double ratio = 1;                                           // the speed that its detune gives it; the one that fades out keeps its own
+    };
     struct Voice
     {
         bool on = false;                  // started (inside the circle, playing)
@@ -188,7 +196,10 @@ private:
         float env = 0, envStep = 0;       // start / stop / mute envelope (linear)
         bool stopping = false, swapping = false;
         float g = 0, gT = 0;              // distance gain, glides to gT
-        double rate = 1, rateT = 1;
+        double rate = 1, rateT = 1;       // without the detune
+        float detune = 0, draw = 0, drawT = 0;   // semitones, and which part of them it has now (-1..1); Stutter: where it is going
+        double ratioT = 1;                // what they come to; main.ratio glides to it
+        int drawLeft = 0;                 // Stutter: control ticks until it heads somewhere else
         float m[4] {}, mT[4] {};          // pan matrix
         double gapLeft = -1;              // Gap loop: output samples of silence left (< 0: not in a gap)
     };
@@ -199,6 +210,8 @@ private:
     void startVoice (int b, const SampleData* d, int idx, const Params& p) noexcept;
     double grainStart (const SampleData& d, double rate, const Params& p) noexcept;   // where a grain of Stutter begins
     void renderSample (Voice& v, const Params& p, float& l, float& r) noexcept;
+    void wander (Voice& v) noexcept;  // the detune in Stutter, at each control tick
+    void newPass (Voice& v, double fadeIn) noexcept;   // Loop, Gap loop: from the beginning, with another detune, at once
     float readHead (const Voice& v, Head& h, float& b) const noexcept;
     static float nextRandom (uint32_t& state) noexcept;   // 0..1
 
@@ -217,7 +230,7 @@ private:
     uint32_t micVersion = 0;
     bool autoWasOn = false;
     struct Path { float p0x, p0y, p1x, p1y, p2x, p2y, p3x, p3y; double len = 0, t = 0; } path {};
-    uint32_t rng = 1, grainRng = 1;   // apart, so that Random start does not change the paths of Auto move
+    uint32_t rng = 1, grainRng = 1, detuneRng = 1;   // apart, so that Random start and Detune do not change the paths of Auto move
 };
 
 } // namespace stocksynth

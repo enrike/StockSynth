@@ -20,8 +20,7 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
 - **Part B, reading without aliasing**: branch `clean-reading` (local, from `main`), see DECISIONS.md. `CleanReader.h` and, chosen by the owner for the CPU, `dsp/HalfSpeedCopies.h`.
   All the tests pass (new: what does not fit, what fits, a glide with and without copies); ASan + UBSan and TSan clean (5576994). Not pushed: the owner has not listened to it yet.
   When it is pushed: propose `HalfSpeedCopies.h` to the guide session.
-- **Detune per box, proposed to the owner (2 Jan), not answered yet**: slider in BOXES, 0 to 100 cents, 0 at first, after the Grid, in the session. Loop: another one at every pass.
-  Stutter: wandering slowly (recommended; guide §6, what sounds without a break) or another one at every restart; the owner has a WAV that compares them.
+- **Detune per box**: branch `box-detune` (local, on `clean-reading`), see DECISIONS.md; wandering slowly in Stutter, chosen by the owner. With it, copy all (Shift + right-button drag).
 
 ## Where things are (2026-12-14)
 

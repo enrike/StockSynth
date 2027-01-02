@@ -38,7 +38,7 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;   // mutes the box
     bool isDraggingSound() const { return drag == Drag::Sound && moved; }   // the right button, from one box to another
-    void dragSound (juce::Point<float> pointer);
+    void dragSound (juce::Point<float> pointer, bool shift = false);   // with Shift, copy all
     /** Esc: a drag goes back to where it began. False if there was none. */
     bool cancelDrag();
     std::function<void()> onImportSound;   // the box menu
@@ -62,6 +62,7 @@ private:
     void paintBox (juce::Graphics&, const Box&);
     void paintMic (juce::Graphics&);
     void paintSoundDrag (juce::Graphics&);
+    bool updateCopyAll (bool shift);   // true: the label changes
     void endDrag();
     void updateCursor();
     void setRate (int hz);
@@ -77,6 +78,7 @@ private:
     juce::Point<float> dragStart, soundPointer;            // px
     std::vector<std::pair<int, juce::Point<float>>> dragFrom;   // index -> normalised position at mouse down
     juce::Rectangle<float> box;
+    bool copyAll = false;          // what the label of the right-button drag says, and what the release does
     bool boxAdds = false, moved = false, clickedInGroup = false;
     std::set<int> boxBase, boxFrom;   // the selection a box selection adds to, and the one there was
     int buttonsUpTicks = 0;

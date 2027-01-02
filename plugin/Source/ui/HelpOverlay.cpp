@@ -22,7 +22,8 @@ BOXES
 - The BOXES card acts on the selected boxes, or on every box when none is selected: its label says which (BOX 3, 3 BOXES, or ALL BOXES in amber).
 - Sample (BOXES card): picking a sample gives it to those boxes. Under it: Load Sample(s); delete (click twice) removes the sample shown from the library and the boxes that play it go silent; delete all (click twice) empties the library. The files on disk are never touched.
 - Right-click a box for its menu: mute, import sound, sound (the library), lock pan, lock pitch and stop / play. It acts on the selected boxes if that one is among them.
-- Drag a box onto another with the right button to copy its sound there; onto a selected box, every selected one gets it. Esc cancels.
+- Drag a box onto another with the right button to copy its sound there; onto a selected box, every selected one gets it. With Shift, copy all: its detune too. Esc cancels.
+- Detune (BOXES card, up to +/-100 cents; double-click: off): moves the pitch of the box at random around its place. In Loop, another detune every time it starts and at every repetition (so it lasts a little more or less); in Stutter it wanders slowly, each box on its own, and boxes at the same height sound like a choir. It comes after the Grid. Nothing with Pitch off. Sessions keep it.
 - Mute (or double-click a box): the box stays silent inside the circle; muted boxes show a diagonal.
 - Lock: PAN keeps the box from moving sideways, PITCH from moving up and down, with the mouse or the arrow keys. A box with one of them shows the arrow it can still follow; with both, a padlock. A line under PAN or PITCH: it is on in only some of the boxes. Sessions keep it.
 - The red line that crosses a sounding box is the playhead: where it is in its sample.
@@ -71,7 +72,7 @@ Arrows (+Shift) ....... Move the selected boxes
 Ctrl / Cmd + A ........ Select all boxes
 Double-click .......... Mute / unmute a box
 Right click ........... Menu of the box
-Right button + drag ... Copy the sound of a box to another
+Right button + drag ... Copy the sound of a box to another (+Shift: all)
 A ..................... Auto move on / off
 P / X ................. Pan / pitch on or off
 F ..................... Info tooltip on / off
